@@ -85,6 +85,7 @@ textarea { min-height: 64px; resize: vertical; }
   white-space: nowrap; background: var(--sunk); color: var(--muted); border: 1.5px solid var(--line); cursor: not-allowed; }
 .cartbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--surface); border-top: 1px solid var(--line);
   padding: 12px max(16px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+.review-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .cartbar > div { max-width: 560px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .line { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: baseline; }
 .qx { font-weight: 700; color: var(--jade); }

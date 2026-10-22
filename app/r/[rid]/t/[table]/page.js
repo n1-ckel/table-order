@@ -153,6 +153,46 @@ export default function TablePage({ params }) {
       return next;
     });
 
+  // The order review is its own screen. It gets a #review history entry, so the phone's
+  // Back button returns to the menu, at the same scroll position the customer left.
+  const menuScrollRef = useRef(0);
+  const sentRef = useRef(false);
+
+  function openReview() {
+    menuScrollRef.current = window.scrollY;
+    try {
+      history.pushState({ review: true }, '', '#review');
+    } catch {}
+    setReviewing(true);
+    window.scrollTo(0, 0);
+  }
+  function backToMenu() {
+    setReviewing(false);
+    const y = sentRef.current ? 0 : menuScrollRef.current;
+    sentRef.current = false;
+    setTimeout(() => {
+      window.scrollTo(0, y);
+      window.dispatchEvent(new Event('scroll'));
+    }, 0);
+  }
+  function closeReview() {
+    if (window.location.hash === '#review') history.back(); // popstate below finishes it
+    else backToMenu();
+  }
+  useEffect(() => {
+    const onPop = () => (window.location.hash === '#review' ? setReviewing(true) : backToMenu());
+    window.addEventListener('popstate', onPop);
+    // Opened or reloaded directly on #review (cart is empty then): start on the menu.
+    if (window.location.hash === '#review') history.replaceState(null, '', window.location.pathname);
+    return () => window.removeEventListener('popstate', onPop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Removing the last item on the review screen goes back to the menu.
+  useEffect(() => {
+    if (reviewing && count === 0 && !sentRef.current) closeReview();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviewing, count]);
+
   function send() {
     if (!cartLines.length) return;
     const { db } = fb();
@@ -172,9 +212,10 @@ export default function TablePage({ params }) {
     setOrderIds(ids);
     setCart({});
     setNote('');
-    setReviewing(false);
     setError('');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // Back to the menu, scrolled to the top where the new order's status card appears.
+    sentRef.current = true;
+    closeReview();
     // Not awaited: if the internet is down, Firestore queues the order and sends it when back online.
     setDoc(ref, data).catch(() => {
       setError("Your order didn't reach the kitchen. Please try again or tell a staff member.");
@@ -210,6 +251,69 @@ export default function TablePage({ params }) {
     .map((id) => orders[id])
     .filter((o) => o && (STATUS[o.status] || o.status === 'cancelled'));
 
+  // ---------- Order review screen ----------
+  if (reviewing && cartLines.length > 0) {
+    return (
+      <>
+        <main className="wrap">
+          <header className="review-head">
+            <button className="btn ghost sm" onClick={closeReview}>← Back to menu</button>
+            <div className="table-pill">
+              <small>Table</small>
+              <b className="num">{table}</b>
+            </div>
+          </header>
+          <div>
+            <h1 className="h1">Your order</h1>
+            <p className="muted">
+              {restaurant.nameEn} · Table {table}
+            </p>
+          </div>
+
+          {error && <div className="notice">{error}</div>}
+
+          <section className="sheet">
+            {cartLines.map((l) => (
+              <div key={l.id} className="item">
+                <div className="item-txt">
+                  {l.nameMy && <span className="item-my">{l.nameMy}</span>}
+                  <span className="item-en">{l.nameEn}</span>
+                  <span className="desc num">{ks(l.price)} each</span>
+                  <span className="num" style={{ fontWeight: 700 }}>{ks(l.qty * l.price)}</span>
+                </div>
+                <div className="stepper">
+                  <button onClick={() => change(l.id, -1)} aria-label={`Remove one ${l.nameEn}`}>−</button>
+                  <span className="q num">{l.qty}</span>
+                  <button className="add" onClick={() => change(l.id, 1)} aria-label={`Add one more ${l.nameEn}`}>+</button>
+                </div>
+              </div>
+            ))}
+            <div className="total">
+              <span>Total</span>
+              <span className="num">{ks(total)}</span>
+            </div>
+          </section>
+
+          <label className="field" htmlFor="note">
+            Note for the kitchen
+            <textarea id="note" maxLength={200} placeholder="Less spicy, no coriander…" value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+        </main>
+
+        <div className="cartbar">
+          <div>
+            <div>
+              <div className="desc">{count} item{count > 1 ? 's' : ''}</div>
+              <b className="num" style={{ fontSize: 18 }}>{ks(total)}</b>
+            </div>
+            <button className="btn" onClick={send}>Send order</button>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  // ---------- Menu screen ----------
   return (
     <>
       <main className="wrap">
@@ -271,33 +375,6 @@ export default function TablePage({ params }) {
           );
         })}
 
-        {reviewing && cartLines.length > 0 && (
-          <section className="sheet">
-            <h2 className="h2">Your order · Table {table}</h2>
-            {cartLines.map((l) => (
-              <div key={l.id} className="line">
-                <span className="qx num">{l.qty}×</span>
-                <span>
-                  {l.nameEn} <span className="my desc">{l.nameMy}</span>
-                </span>
-                <span className="num">{ks(l.qty * l.price)}</span>
-              </div>
-            ))}
-            <div className="total">
-              <span>Total</span>
-              <span className="num">{ks(total)}</span>
-            </div>
-            <label className="field" htmlFor="note">
-              Note for the kitchen
-              <textarea id="note" maxLength={200} placeholder="Less spicy, no coriander…" value={note} onChange={(e) => setNote(e.target.value)} />
-            </label>
-            <div className="row">
-              <button className="btn ghost grow" onClick={() => setReviewing(false)}>Keep browsing</button>
-              <button className="btn grow" onClick={send}>Send order</button>
-            </div>
-          </section>
-        )}
-
         {items.length === 0 ? (
           <p className="muted">The menu isn&apos;t available right now. Please ask a staff member.</p>
         ) : (
@@ -358,13 +435,7 @@ export default function TablePage({ params }) {
               <div className="desc">{count} item{count > 1 ? 's' : ''}</div>
               <b className="num" style={{ fontSize: 18 }}>{ks(total)}</b>
             </div>
-            <button
-              className="btn"
-              onClick={() => {
-                setReviewing(true);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-            >
+            <button className="btn" onClick={openReview}>
               Review order
             </button>
           </div>
