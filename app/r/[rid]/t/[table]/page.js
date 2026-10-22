@@ -371,6 +371,9 @@ export default function TablePage({ params }) {
             return (
               <div key={o.id} className="notice breathe" role="status">
                 One of your orders was cancelled by the restaurant. Please ask a staff member.
+                <span className="my" style={{ display: 'block', marginTop: 4 }}>
+                  သင်၏ မှာယူမှုတစ်ခုကို ဆိုင်မှ ပယ်ဖျက်လိုက်ပါသည်။ ဝန်ထမ်းကို မေးမြန်းပါ။
+                </span>
               </div>
             );
           }
