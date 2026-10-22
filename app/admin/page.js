@@ -130,7 +130,7 @@ function Admin({ rid, isOwner }) {
       <header className="between no-print">
         <div>
           <span className="label">{t('t_admin')}</span>
-          <h1 className="h1">{restaurant ? pick(lang, restaurant.nameEn, restaurant.nameMy) : '…'}</h1>
+          <h1 className="h1">{restaurant ? restaurant.nameEn : '…'}</h1>
         </div>
         <div className="row" style={{ alignItems: 'center' }}>
           <LangSwitch />

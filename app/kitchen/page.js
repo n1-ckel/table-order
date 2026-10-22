@@ -147,7 +147,7 @@ function Kitchen({ rid }) {
       <header className="between">
         <div>
           <span className="label">{t('t_kitchen')}</span>
-          <h1 className="h1">{restaurant ? pick(lang, restaurant.nameEn, restaurant.nameMy) : '…'}</h1>
+          <h1 className="h1">{restaurant ? restaurant.nameEn : '…'}</h1>
         </div>
         <div className="stats">
           <LangSwitch />
