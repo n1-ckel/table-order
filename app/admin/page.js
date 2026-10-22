@@ -333,16 +333,18 @@ function Settings({ rid, restaurant, isOwner }) {
     <form className="sheet" onSubmit={save} style={{ maxWidth: 560 }}>
       <h2 className="h2">Restaurant settings</h2>
       {!isOwner && <div className="notice info">Only the owner account can change these.</div>}
-      <label className="field" htmlFor="s-en">Name (English)<input id="s-en" value={f.nameEn} onChange={set('nameEn')} /></label>
-      <label className="field" htmlFor="s-my">Name (Burmese)<input id="s-my" className="my" value={f.nameMy} onChange={set('nameMy')} /></label>
-      <label className="field" htmlFor="s-tables">Number of tables<input id="s-tables" type="number" min={1} max={200} value={f.tables} onChange={set('tables')} /></label>
-      <label className="field" htmlFor="s-pay">
-        Payment instructions (shown when an order is served)
-        <textarea id="s-pay" value={f.paymentNote} onChange={set('paymentNote')} />
-      </label>
+      <fieldset className="plain" disabled={!isOwner}>
+        <label className="field" htmlFor="s-en">Name (English)<input id="s-en" value={f.nameEn} onChange={set('nameEn')} /></label>
+        <label className="field" htmlFor="s-my">Name (Burmese)<input id="s-my" className="my" value={f.nameMy} onChange={set('nameMy')} /></label>
+        <label className="field" htmlFor="s-tables">Number of tables<input id="s-tables" type="number" min={1} max={200} value={f.tables} onChange={set('tables')} /></label>
+        <label className="field" htmlFor="s-pay">
+          Payment instructions (shown when an order is served)
+          <textarea id="s-pay" value={f.paymentNote} onChange={set('paymentNote')} />
+        </label>
+      </fieldset>
       <p className="muted small">Restaurant ID: <code>{rid}</code></p>
       {msg && <div className={`notice ${msg === 'Saved.' ? 'info' : ''}`}>{msg}</div>}
-      <button className="btn" disabled={!isOwner}>Save settings</button>
+      {isOwner && <button className="btn">Save settings</button>}
     </form>
   );
 }
