@@ -247,10 +247,6 @@ function MenuEditor({ rid, menu, costs }) {
           </label>
         </div>
         <label className="field" htmlFor="m-catmy">{t('a_categoryMy')}<input id="m-catmy" className="my" value={form.categoryMy} onChange={set('categoryMy')} /></label>
-        <label className="field" htmlFor="m-cost">
-          {t('a_cost')}
-          <input id="m-cost" type="number" min={0} step={50} value={form.cost} onChange={set('cost')} placeholder={t('a_costPh')} />
-        </label>
         {error && <div className="notice">{t(error)}</div>}
         <div className="row">
           {editing && (
@@ -276,10 +272,6 @@ function MenuEditor({ rid, menu, costs }) {
               <div><b>{pick(lang, m.nameEn, m.nameMy)}</b> <span className={`muted small ${lang === 'my' ? '' : 'my'}`}>{lang === 'my' ? (m.nameMy ? m.nameEn : '') : m.nameMy}</span></div>
               <div className="muted small num">
                 {pick(lang, m.category, m.categoryMy)} · {ks(m.price)}
-                {' · '}
-                {typeof costs[m.id] === 'number'
-                  ? t('a_cost_line', { cost: ks(costs[m.id]), pct: m.price ? Math.round(((m.price - costs[m.id]) / m.price) * 100) : 0 })
-                  : t('a_noCost')}
                 {m.available === false ? ` · ${t('a_soldOut')}` : ''}
               </div>
             </div>

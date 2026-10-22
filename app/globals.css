@@ -11,14 +11,12 @@
   --f-my: "Noto Sans Myanmar", "Myanmar Text", "Padauk", sans-serif;
   --r: 14px;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
+:root[data-theme="dark"] {
     --bg: #1b1511; --surface: #251d17; --sunk: #2e251e; --line: #45382d;
     --ink: #f2e8dd; --muted: #bba894; --jade: #dbb59c; --jade-soft: #3a2c21;
     --turmeric: #c49b74; --turmeric-ink: #241509; --chili: #e58a72; --chili-soft: #3d231b;
     color-scheme: dark;
   }
-}
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body {
@@ -231,3 +229,8 @@ select.search { cursor: pointer; }
 /* Burmese script needs more line height than Latin text. */
 html[lang="my"] body { line-height: 1.65; }
 html[lang="my"] .label { letter-spacing: 0; text-transform: none; }
+
+/* Light / dark toggle sits next to the language switch */
+.prefs { display: inline-flex; gap: 6px; align-items: center; flex: none; }
+.theme-btn { border: 1px solid var(--line); background: var(--sunk); color: var(--ink); border-radius: 999px; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; }
+.theme-btn svg { width: 16px; height: 16px; }
