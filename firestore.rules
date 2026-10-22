@@ -101,7 +101,9 @@ service cloud.firestore {
 
     match /restaurants/{rid} {
       allow read: if true;
+      // Only the platform operator (us) can set up new restaurants.
       allow create: if signedIn()
+        && request.auth.token.email in ['sattchit@gmail.com']
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.tables is int
         && request.resource.data.tables >= 1 && request.resource.data.tables <= 200;

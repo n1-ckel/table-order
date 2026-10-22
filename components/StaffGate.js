@@ -42,11 +42,7 @@ export default function StaffGate({ title, need, children }) {
       <main className="wrap center">
         <div className="sheet">
           <h1 className="h2">{t('s_noRestaurant')}</h1>
-          <p>
-            {t('s_noRestaurantDesc').split('{link}')[0]}
-            <a href="/admin">{t('t_admin')}</a>
-            {t('s_noRestaurantDesc').split('{link}')[1]}
-          </p>
+          <p className="muted">{t('s_notLinked')}</p>
           <button className="btn ghost" onClick={() => signOut(fb().auth)}>{t('logOut')}</button>
         </div>
       </main>

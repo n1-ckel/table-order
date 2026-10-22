@@ -17,6 +17,7 @@ import SalesDashboard from '@/components/SalesDashboard';
 import { NoAccess } from '@/components/StaffGate';
 import { createLogin } from '@/lib/firebase';
 import { PERMS, isAdminRole } from '@/lib/roles';
+import { canCreateRestaurant } from '@/lib/platform';
 
 export default function AdminPage() {
   const staff = useStaff();
@@ -24,7 +25,18 @@ export default function AdminPage() {
   if (!isConfigured) return <NotConfigured />;
   if (staff.loading) return <main className="wrap center"><p className="muted">{t('loading')}</p></main>;
   if (!staff.user) return <LoginForm title="t_admin" />;
-  if (!staff.restaurantId) return <CreateRestaurant uid={staff.user.uid} />;
+  if (!staff.restaurantId) {
+    if (canCreateRestaurant(staff.user.email)) return <CreateRestaurant uid={staff.user.uid} />;
+    return (
+      <main className="wrap center">
+        <div className="sheet">
+          <h1 className="h2">{t('s_noRestaurant')}</h1>
+          <p className="muted">{t('s_notLinked')}</p>
+          <button className="btn ghost" onClick={() => signOut(fb().auth)}>Log out</button>
+        </div>
+      </main>
+    );
+  }
   if (!isAdminRole(staff.role)) return <NoAccess staff={staff} />;
   return <Admin rid={staff.restaurantId} uid={staff.user.uid} />;
 }
