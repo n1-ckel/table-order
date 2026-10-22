@@ -89,6 +89,13 @@ function downloadCsv(name, rows) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+const CalIcon = () => (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <rect x="3" y="5" width="18" height="16" rx="2" />
+    <path d="M3 10h18M8 3v4M16 3v4" />
+  </svg>
+);
+
 const lineCost = (l, costs) => (typeof l.cost === 'number' ? l.cost : costs[l.id]);
 
 export default function SalesDashboard({ rid, costs, menu = [] }) {
@@ -296,25 +303,39 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
           </div>
           <label className="pick" htmlFor="pick-day">
             <span className={period.kind === 'day' ? 'on' : ''}>{t('d_day')}</span>
+            <span className="pick-box">
+              <span className={`pick-val ${period.kind === 'day' ? '' : 'empty'}`}>
+                {period.kind === 'day' ? period.value.split('-').reverse().join('/') : 'dd/mm/yyyy'}
+                <CalIcon />
+              </span>
             <input
               id="pick-day"
               type="date"
+              onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch {} }}
               max={isoDay(new Date())}
               value={period.kind === 'day' ? period.value : ''}
               // Clear (empty value) goes back to Today
               onChange={(e) => setPeriod(e.target.value ? { kind: 'day', value: e.target.value } : { kind: 'today' })}
             />
+            </span>
           </label>
           <label className="pick" htmlFor="pick-month">
             <span className={period.kind === 'month' ? 'on' : ''}>{t('d_month')}</span>
+            <span className="pick-box">
+              <span className={`pick-val ${period.kind === 'month' ? '' : 'empty'}`}>
+                {period.kind === 'month' ? period.value.split('-').reverse().join('/') : 'mm/yyyy'}
+                <CalIcon />
+              </span>
             <input
               id="pick-month"
               type="month"
+              onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch {} }}
               max={isoMonth(new Date())}
               value={period.kind === 'month' ? period.value : ''}
               // Clear (empty value) goes back to Today
               onChange={(e) => setPeriod(e.target.value ? { kind: 'month', value: e.target.value } : { kind: 'today' })}
             />
+            </span>
           </label>
         </div>
 
