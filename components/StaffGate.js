@@ -1,7 +1,7 @@
 'use client';
 
 import { signOut } from 'firebase/auth';
-import { fb, isConfigured } from '@/lib/firebase';
+import { fb, isConfigured } from '@/lib/staffFirebase';
 import { useStaff } from '@/lib/useStaff';
 import { useT } from '@/lib/i18n';
 import { can } from '@/lib/roles';

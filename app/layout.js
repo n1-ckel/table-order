@@ -1,3 +1,11 @@
+// Fonts are bundled with the site (no Google Fonts request) and split by alphabet, so a
+// phone only downloads the Latin or Burmese files it actually needs.
+import '@fontsource/figtree/400.css';
+import '@fontsource/figtree/600.css';
+import '@fontsource/figtree/700.css';
+import '@fontsource/bricolage-grotesque/700.css';
+import '@fontsource/noto-sans-myanmar/400.css';
+import '@fontsource/noto-sans-myanmar/600.css';
 import './globals.css';
 import { LangProvider } from '../lib/i18n';
 
@@ -22,12 +30,6 @@ export default function RootLayout({ children }) {
           dangerouslySetInnerHTML={{
             __html: "try{if(localStorage.getItem('theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}",
           }}
-        />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Figtree:wght@400;500;600;700&family=Noto+Sans+Myanmar:wght@400;600&display=swap"
         />
       </head>
       <body>

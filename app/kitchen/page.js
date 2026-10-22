@@ -5,7 +5,7 @@ import { signOut } from 'firebase/auth';
 import {
   collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc,
 } from 'firebase/firestore';
-import { fb } from '@/lib/firebase';
+import { fb } from '@/lib/staffFirebase';
 import { ks, toMillis } from '@/lib/format';
 import { LangSwitch, ago, pick, useT } from '@/lib/i18n';
 import StaffGate from '@/components/StaffGate';

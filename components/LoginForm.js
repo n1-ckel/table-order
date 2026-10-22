@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import { fb } from '@/lib/firebase';
+import { fb } from '@/lib/staffFirebase';
 import { LangSwitch, useT } from '@/lib/i18n';
 
 const MESSAGES = {

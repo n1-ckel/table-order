@@ -270,3 +270,10 @@ html[lang="my"] .label { letter-spacing: 0; text-transform: none; }
 /* Sold out pop-up */
 .panel { width: min(520px, 100%); max-height: 85vh; }
 .panel-list { overflow-y: auto; min-height: 0; }
+
+/* Low-end devices: honour "reduce motion" (also saves battery and CPU on old phones). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+/* Long receipt / dish lists: skip drawing rows that are scrolled out of view. */
+.receipt-row, .staff-row, .menu-row { content-visibility: auto; contain-intrinsic-size: auto 52px; }

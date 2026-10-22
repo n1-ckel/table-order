@@ -160,7 +160,9 @@ export default function TablePage({ params }) {
 
   useEffect(() => {
     if (!cats.length) return;
-    const onScroll = () => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
       if (Date.now() < jumpingRef.current) return; // ignore while a tap-jump is animating
       const navBottom = navRef.current ? navRef.current.getBoundingClientRect().bottom : 0;
       let current = cats[0].en;
@@ -174,9 +176,16 @@ export default function TablePage({ params }) {
       }
       setCat((prev) => (prev === current ? prev : current));
     };
-    onScroll();
+    // At most one check per screen refresh, however fast the scroll events arrive.
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, [cats]);
 
   // Keep the highlighted category button visible in the horizontally scrolling bar.

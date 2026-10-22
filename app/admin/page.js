@@ -5,17 +5,19 @@ import { signOut } from 'firebase/auth';
 import {
   addDoc, collection, deleteDoc, doc, onSnapshot, query, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
-import QRCode from 'qrcode';
-import { fb, isConfigured } from '@/lib/firebase';
+import { fb, isConfigured } from '@/lib/staffFirebase';
 import { useStaff } from '@/lib/useStaff';
 import { ks, slugify } from '@/lib/format';
 import { SAMPLE_MENU } from '@/lib/sampleMenu';
 import { LangSwitch, pick, useT } from '@/lib/i18n';
 import LoginForm from '@/components/LoginForm';
 import NotConfigured from '@/components/NotConfigured';
-import SalesDashboard from '@/components/SalesDashboard';
+import dynamic from 'next/dynamic';
+
+// Loaded only when its tab is opened, so the page starts faster on slow phones.
+const SalesDashboard = dynamic(() => import('@/components/SalesDashboard'), { ssr: false });
 import { NoAccess } from '@/components/StaffGate';
-import { createLogin } from '@/lib/firebase';
+import { createLogin } from '@/lib/staffFirebase';
 import { PERMS, isAdminRole } from '@/lib/roles';
 import { canCreateRestaurant } from '@/lib/platform';
 
@@ -117,7 +119,7 @@ function CreateRestaurant({ uid }) {
 
 /* ---------- Admin ---------- */
 function Admin({ rid, uid }) {
-  const [tab, setTab] = useState('menu');
+  const [tab, setTab] = useState('sales');
   const [restaurant, setRestaurant] = useState(null);
   const [menu, setMenu] = useState([]);
   const [costs, setCosts] = useState({}); // dish id -> cost (Ks); stored separately so customers never see it
@@ -319,7 +321,7 @@ function QrCodes({ rid, restaurant }) {
     Promise.all(
       Array.from({ length: n }, (_, i) => {
         const url = `${origin}/r/${encodeURIComponent(rid)}/t/${i + 1}`;
-        return QRCode.toDataURL(url, { margin: 1, width: 360, errorCorrectionLevel: 'M' }).then((src) => ({ table: i + 1, url, src }));
+        return import('qrcode').then(({ default: QRCode }) => QRCode.toDataURL(url, { margin: 1, width: 360, errorCorrectionLevel: 'M' }).then((src) => ({ table: i + 1, url, src })));
       })
     ).then(setCodes);
   }, [rid, restaurant.tables]);
