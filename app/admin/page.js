@@ -445,6 +445,9 @@ function StaffAccounts({ rid, restaurant, myUid }) {
     'auth/invalid-email': 'st_errEmail',
     'auth/weak-password': 'st_errPassword',
     'auth/network-request-failed': 's_errNet',
+    'auth/too-many-requests': 's_errTooMany',
+    'auth/admin-restricted-operation': 'st_errSignupOff',
+    'auth/operation-not-allowed': 'st_errSignupOff',
     exists: 'st_errExists',
   };
 
@@ -463,7 +466,9 @@ function StaffAccounts({ rid, restaurant, myUid }) {
       setMsg({ ok: true, key: 'st_added', vars: { email } });
       setForm({ email: '', password: '', access: form.access });
     } catch (err) {
-      setMsg({ key: err.code === 'self' ? 'st_errSelf' : ERR[err.code] || 'st_errFailed' });
+      console.error('Create account failed', err);
+      const known = err.code === 'self' ? 'st_errSelf' : ERR[err.code];
+      setMsg(known ? { key: known } : { key: 'st_errCreate', vars: { code: err.code || err.message || 'unknown' } });
     }
     setBusy(false);
   }
