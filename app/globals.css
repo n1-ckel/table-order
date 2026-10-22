@@ -65,7 +65,9 @@ textarea { min-height: 64px; resize: vertical; }
   position: sticky; top: 0; z-index: 4; background: var(--bg); box-shadow: 0 1px 0 var(--line); }
 .cats::-webkit-scrollbar { display: none; }
 .menu-section { scroll-margin-top: 64px; }
-.menu-section + .menu-section { padding-top: 10px; }
+/* Solid divider between categories: white on the dark theme, dark on the light theme */
+.menu-section + .menu-section { border-top: 2px solid var(--ink); margin-top: 14px; padding-top: 14px; }
+.menu-section .item:last-child { border-bottom: 0; }
 .cats button { flex: none; border: 1.5px solid var(--line); background: var(--surface); border-radius: 999px; padding: 8px 14px; font-weight: 600; font-size: 14px; }
 .cats button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .item { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px dashed var(--line); }
