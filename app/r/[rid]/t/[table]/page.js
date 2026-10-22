@@ -363,7 +363,7 @@ export default function TablePage({ params }) {
             <div className="head-right">
             <LangSwitch />
             <div className="table-pill">
-              <small>{t('table')}</small>
+              <small>Table</small>
               <b className="num">{table}</b>
             </div>
             </div>
@@ -464,8 +464,8 @@ export default function TablePage({ params }) {
       <main className="wrap">
         <header className="shop">
           <div>
-            <h1 className="h1">{pick(lang, restaurant.nameEn, restaurant.nameMy)}</h1>
-            {restaurant.nameMy && <div className="my muted">{lang === 'my' ? restaurant.nameEn : restaurant.nameMy}</div>}
+            <h1 className="h1">{restaurant.nameEn}</h1>
+            {restaurant.nameMy && <div className="my muted">{restaurant.nameMy}</div>}
           </div>
           <div className="head-right">
             <LangSwitch />
@@ -475,7 +475,7 @@ export default function TablePage({ params }) {
               </button>
             )}
             <div className="table-pill">
-              <small>{t('table')}</small>
+              <small>Table</small>
               <b className="num">{table}</b>
             </div>
           </div>
