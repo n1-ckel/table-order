@@ -12,6 +12,7 @@ import { ks, slugify } from '@/lib/format';
 import { SAMPLE_MENU } from '@/lib/sampleMenu';
 import LoginForm from '@/components/LoginForm';
 import NotConfigured from '@/components/NotConfigured';
+import SalesDashboard from '@/components/SalesDashboard';
 
 export default function AdminPage() {
   const staff = useStaff();
@@ -97,6 +98,7 @@ function Admin({ rid, isOwner }) {
   const [tab, setTab] = useState('menu');
   const [restaurant, setRestaurant] = useState(null);
   const [menu, setMenu] = useState([]);
+  const [costs, setCosts] = useState({}); // dish id -> cost (Ks); stored separately so customers never see it
 
   useEffect(() => {
     const { db } = fb();
@@ -104,9 +106,15 @@ function Admin({ rid, isOwner }) {
     const u2 = onSnapshot(collection(db, 'restaurants', rid, 'menu'), (s) =>
       setMenu(s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)))
     );
+    const u3 = onSnapshot(
+      collection(db, 'restaurants', rid, 'costs'),
+      (s) => setCosts(Object.fromEntries(s.docs.filter((d) => typeof d.data().cost === 'number').map((d) => [d.id, d.data().cost]))),
+      () => {}
+    );
     return () => {
       u1();
       u2();
+      u3();
     };
   }, [rid]);
 
@@ -124,20 +132,21 @@ function Admin({ rid, isOwner }) {
         </div>
       </header>
       <div className="tabs no-print" role="tablist">
-        {[['menu', 'Menu'], ['qr', 'Table QR codes'], ['settings', 'Settings']].map(([k, l]) => (
+        {[['sales', 'Sales'], ['menu', 'Menu'], ['qr', 'Table QR codes'], ['settings', 'Settings']].map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
-      {tab === 'menu' && <MenuEditor rid={rid} menu={menu} />}
+      {tab === 'sales' && <SalesDashboard rid={rid} costs={costs} />}
+      {tab === 'menu' && <MenuEditor rid={rid} menu={menu} costs={costs} />}
       {tab === 'qr' && restaurant && <QrCodes rid={rid} restaurant={restaurant} />}
       {tab === 'settings' && restaurant && <Settings rid={rid} restaurant={restaurant} isOwner={isOwner} />}
     </main>
   );
 }
 
-const EMPTY = { nameMy: '', nameEn: '', description: '', price: '', category: '', categoryMy: '' };
+const EMPTY = { nameMy: '', nameEn: '', description: '', price: '', cost: '', category: '', categoryMy: '' };
 
-function MenuEditor({ rid, menu }) {
+function MenuEditor({ rid, menu, costs }) {
   const [form, setForm] = useState(EMPTY);
   const [editing, setEditing] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
@@ -177,14 +186,15 @@ function MenuEditor({ rid, menu }) {
       categoryMy: form.categoryMy.trim(),
     };
     const { db } = fb();
+    const cost = String(form.cost).trim() === '' ? null : Number(form.cost);
     try {
-      if (editing) await updateDoc(doc(db, 'restaurants', rid, 'menu', editing), data);
-      else
-        await addDoc(collection(db, 'restaurants', rid, 'menu'), {
-          ...data,
-          available: true,
-          sort: (menu.at(-1)?.sort ?? 0) + 1,
-        });
+      const batch = writeBatch(db);
+      const ref = editing ? doc(db, 'restaurants', rid, 'menu', editing) : doc(collection(db, 'restaurants', rid, 'menu'));
+      if (editing) batch.update(ref, data);
+      else batch.set(ref, { ...data, available: true, sort: (menu.at(-1)?.sort ?? 0) + 1 });
+      // The cost lives in a staff-only collection, never on the public menu.
+      batch.set(doc(db, 'restaurants', rid, 'costs', ref.id), { cost: cost >= 0 ? cost : null });
+      await batch.commit();
       setForm(EMPTY);
       setEditing(null);
     } catch {
@@ -228,6 +238,10 @@ function MenuEditor({ rid, menu }) {
           </label>
         </div>
         <label className="field" htmlFor="m-catmy">Category (Burmese)<input id="m-catmy" className="my" value={form.categoryMy} onChange={set('categoryMy')} /></label>
+        <label className="field" htmlFor="m-cost">
+          Cost to make (Ks) · optional, staff only
+          <input id="m-cost" type="number" min={0} step={50} value={form.cost} onChange={set('cost')} placeholder="Used for profit on the Sales tab" />
+        </label>
         {error && <div className="notice">{error}</div>}
         <div className="row">
           {editing && (
@@ -251,11 +265,17 @@ function MenuEditor({ rid, menu }) {
           <div key={m.id} className={`menu-row ${m.available === false ? 'off' : ''}`}>
             <div style={{ minWidth: 0 }}>
               <div><b>{m.nameEn}</b> <span className="my muted small">{m.nameMy}</span></div>
-              <div className="muted small num">{m.category} · {ks(m.price)}{m.available === false ? ' · Sold out' : ''}</div>
+              <div className="muted small num">
+                {m.category} · {ks(m.price)}
+                {typeof costs[m.id] === 'number'
+                  ? ` · cost ${ks(costs[m.id])} · ${m.price ? Math.round(((m.price - costs[m.id]) / m.price) * 100) : 0}% margin`
+                  : ' · no cost set'}
+                {m.available === false ? ' · Sold out' : ''}
+              </div>
             </div>
             <div className="row">
               <button className="btn ghost sm" onClick={() => toggle(m)}>{m.available === false ? 'Back in stock' : 'Sold out'}</button>
-              <button className="btn ghost sm" onClick={() => { setEditing(m.id); setForm({ ...EMPTY, ...m, price: String(m.price) }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Edit</button>
+              <button className="btn ghost sm" onClick={() => { setEditing(m.id); setForm({ ...EMPTY, ...m, price: String(m.price), cost: typeof costs[m.id] === 'number' ? String(costs[m.id]) : '' }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Edit</button>
               {confirmDelete === m.id ? (
                 <button className="btn danger sm" onClick={() => remove(m.id)}>Confirm delete</button>
               ) : (

@@ -77,6 +77,11 @@ service cloud.firestore {
         allow delete: if isStaff(rid);
       }
 
+      // What each dish costs to make (for profit). Staff only; customers never see it.
+      match /costs/{itemId} {
+        allow read, write: if isStaff(rid);
+      }
+
       // Receipts are created at checkout and only staff can see them. They are never edited.
       match /receipts/{receiptId} {
         allow read, create: if isStaff(rid);

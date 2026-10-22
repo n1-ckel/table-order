@@ -27,6 +27,7 @@ function Cashier({ rid }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState(null);
+  const [costs, setCosts] = useState({});
   const [, tick] = useState(0);
 
   useEffect(() => {
@@ -48,9 +49,17 @@ function Cashier({ rid }) {
       },
       () => setError("Can't load orders. Check that this account is linked to the restaurant.")
     );
+    // Dish costs (staff only), saved onto the receipt so the Sales tab's profit stays
+    // correct even if costs change later.
+    const u3 = onSnapshot(
+      collection(db, 'restaurants', rid, 'costs'),
+      (s) => setCosts(Object.fromEntries(s.docs.filter((d) => typeof d.data().cost === 'number').map((d) => [d.id, d.data().cost]))),
+      () => {}
+    );
     return () => {
       u1();
       u2();
+      u3();
     };
   }, [rid]);
 
@@ -74,7 +83,7 @@ function Cashier({ rid }) {
     const rref = doc(collection(db, 'restaurants', rid, 'receipts'));
     const data = {
       table: n,
-      items: lines,
+      items: lines.map((l) => (typeof costs[l.id] === 'number' ? { ...l, cost: costs[l.id] } : l)),
       total: billTotal(lines),
       orderIds: list.map((o) => o.id),
       restaurantName: restaurant?.nameEn || '',
