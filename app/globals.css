@@ -106,7 +106,10 @@ textarea { min-height: 64px; resize: vertical; }
 .step.current i { animation: pulse-bar 1.6s ease-in-out infinite; }
 @keyframes pulse-bar { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .step.current i { animation: none; } }
-.head-right { display: flex; align-items: center; gap: 10px; flex: none; }
+.head-right { display: flex; align-items: center; gap: 8px; flex: none; }
+.head-right .btn { padding: 7px 11px; font-size: 13px; white-space: nowrap; }
+.shop > div:first-child { min-width: 0; }
+.shop .h1 { font-size: clamp(20px, 5.4vw, 28px); }
 .pay { background: var(--sunk); border-radius: 12px; padding: 12px; }
 
 /* Kitchen */
