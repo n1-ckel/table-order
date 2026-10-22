@@ -119,6 +119,7 @@ function Admin({ rid, isOwner }) {
         </div>
         <div className="row">
           <a className="btn ghost sm" href="/kitchen">Kitchen screen</a>
+          <a className="btn ghost sm" href="/cashier">Cashier</a>
           <button className="btn ghost sm" onClick={() => signOut(fb().auth)}>Log out</button>
         </div>
       </header>

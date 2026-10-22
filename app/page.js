@@ -9,6 +9,7 @@ export default function Home() {
         </p>
         <div className="row">
           <a className="btn" href="/kitchen">Kitchen screen</a>
+          <a className="btn" href="/cashier">Cashier</a>
           <a className="btn ghost" href="/admin">Menu &amp; settings</a>
         </div>
       </div>

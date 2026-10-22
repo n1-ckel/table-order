@@ -332,7 +332,7 @@ export default function TablePage({ params }) {
         </div>
         <div className="steps">
           {['Sent', 'Preparing', 'Served'].map((s, i) => (
-            <div key={s} className={`step ${st.step > i ? 'on' : ''} ${st.step === i + 1 ? 'current' : ''}`}>
+            <div key={s} className={`step ${st.step > i ? 'on' : ''} ${st.step === i + 1 && o.status !== 'served' ? 'current' : ''}`}>
               <i />
               {s}
             </div>

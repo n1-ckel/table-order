@@ -142,6 +142,7 @@ textarea { min-height: 64px; resize: vertical; }
   border-radius: 12px; border: 1.5px solid var(--line); background: var(--sunk); min-height: 104px; }
 .table-tile b { font-family: var(--f-display); font-size: 26px; line-height: 1.1; }
 .table-tile.open { background: var(--surface); border-color: var(--turmeric); }
+.table-tile.ready { border-color: var(--jade); }
 .table-tile[aria-pressed="true"] { outline: 3px solid var(--turmeric); outline-offset: 1px; }
 .table-tile:disabled { cursor: default; opacity: .7; }
 .bill-panel { position: sticky; top: 12px; }

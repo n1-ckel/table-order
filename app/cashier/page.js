@@ -1,0 +1,222 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { signOut } from 'firebase/auth';
+import {
+  collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, writeBatch,
+} from 'firebase/firestore';
+import { fb } from '@/lib/firebase';
+import { ks, timeAgo, toMillis } from '@/lib/format';
+import { OPEN_STATUSES, billLines, billTotal } from '@/lib/bill';
+import StaffGate from '@/components/StaffGate';
+import Receipt from '@/components/Receipt';
+
+export default function CashierPage() {
+  return <StaffGate title="Cashier">{(rid) => <Cashier rid={rid} />}</StaffGate>;
+}
+
+const STATUS_LABEL = { new: 'New', preparing: 'Preparing', served: 'Served' };
+
+function Cashier({ rid }) {
+  const [restaurant, setRestaurant] = useState(null);
+  const [orders, setOrders] = useState([]);
+  const [loaded, setLoaded] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const [error, setError] = useState('');
+  const [selected, setSelected] = useState(null); // table number whose bill is open
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [receipt, setReceipt] = useState(null);
+  const [, tick] = useState(0);
+
+  useEffect(() => {
+    const t = setInterval(() => tick((x) => x + 1), 30000);
+    return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    const { db } = fb();
+    const u1 = onSnapshot(doc(db, 'restaurants', rid), (s) => setRestaurant(s.data() || null));
+    const q = query(collection(db, 'restaurants', rid, 'orders'), orderBy('createdAt', 'desc'), limit(300));
+    const u2 = onSnapshot(
+      q,
+      { includeMetadataChanges: true },
+      (snap) => {
+        setOffline(snap.metadata.fromCache);
+        setOrders(snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })));
+        setLoaded(true);
+      },
+      () => setError("Can't load orders. Check that this account is linked to the restaurant.")
+    );
+    return () => {
+      u1();
+      u2();
+    };
+  }, [rid]);
+
+  // Open bills: every order a table has sent since its last checkout.
+  const byOldest = (a, b) => toMillis(a.createdAt) - toMillis(b.createdAt);
+  const bills = {};
+  for (const o of orders.filter((x) => OPEN_STATUSES.includes(x.status)).sort(byOldest)) {
+    (bills[o.table] = bills[o.table] || []).push(o);
+  }
+  const openTables = Object.keys(bills).length;
+  const readyTables = Object.values(bills).filter((list) => list.every((o) => o.status === 'served')).length;
+  const tableCount = Math.max(restaurant?.tables || 0, ...Object.keys(bills).map(Number));
+
+  async function checkout(n) {
+    const list = bills[n] || [];
+    if (!list.length) return;
+    setBusy(true);
+    setError('');
+    const lines = billLines(list);
+    const { db } = fb();
+    const rref = doc(collection(db, 'restaurants', rid, 'receipts'));
+    const data = {
+      table: n,
+      items: lines,
+      total: billTotal(lines),
+      orderIds: list.map((o) => o.id),
+      restaurantName: restaurant?.nameEn || '',
+      restaurantNameMy: restaurant?.nameMy || '',
+      createdAt: serverTimestamp(),
+    };
+    const batch = writeBatch(db);
+    batch.set(rref, data);
+    list.forEach((o) =>
+      batch.update(doc(db, 'restaurants', rid, 'orders', o.id), { status: 'paid', updatedAt: serverTimestamp() })
+    );
+    try {
+      await batch.commit();
+      setReceipt({ ...data, id: rref.id, createdAt: new Date() });
+      setSelected(null);
+      setConfirming(false);
+    } catch {
+      setError("Couldn't check out this table. Check the connection and try again.");
+    }
+    setBusy(false);
+  }
+
+  const bill = selected !== null ? bills[selected] || [] : [];
+  const lines = billLines(bill);
+  const unserved = bill.filter((o) => o.status !== 'served').length;
+
+  return (
+    <>
+      <main className="wide no-print">
+        <header className="between">
+          <div>
+            <span className="label">Cashier</span>
+            <h1 className="h1">{restaurant?.nameEn || '…'}</h1>
+          </div>
+          <div className="stats">
+            <span>Open tables <b className="num">{openTables}</b></span>
+            <span>Ready to check out <b className="num">{readyTables}</b></span>
+            <button className="btn ghost sm" onClick={() => signOut(fb().auth)}>Log out</button>
+          </div>
+        </header>
+
+        {offline && loaded && (
+          <div className="notice">No internet. Showing the last bills received; checkout needs a connection.</div>
+        )}
+        {error && <div className="notice">{error}</div>}
+        {!loaded && !error && <div className="notice info">Loading bills…</div>}
+
+        <div className="tables-view">
+          <div className="table-grid">
+            {Array.from({ length: tableCount }, (_, i) => i + 1).map((n) => {
+              const list = bills[n];
+              const t = list ? billTotal(billLines(list)) : 0;
+              const waiting = list ? list.filter((o) => o.status !== 'served').length : 0;
+              return (
+                <button
+                  key={n}
+                  className={`table-tile ${list ? 'open' : ''} ${list && !waiting ? 'ready' : ''}`}
+                  aria-pressed={selected === n}
+                  onClick={() => {
+                    if (!list) return;
+                    setSelected(n);
+                    setConfirming(false);
+                  }}
+                  disabled={!list}
+                >
+                  <span className="label">Table</span>
+                  <b className="num">{n}</b>
+                  {list ? (
+                    <>
+                      <span className="num">{ks(t)}</span>
+                      <span className="small muted">
+                        {list.length} order{list.length > 1 ? 's' : ''}
+                        {waiting ? ` · ${waiting} in kitchen` : ' · all served'}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="small muted">Free</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <section className="sheet bill-panel">
+            {selected === null || !bill.length ? (
+              <p className="muted">
+                {openTables
+                  ? 'Pick a table to see its bill and check it out.'
+                  : 'No open bills. A table gets a bill as soon as it sends its first order.'}
+              </p>
+            ) : (
+              <>
+                <div className="between">
+                  <h2 className="h2">Table {selected} bill</h2>
+                  <span className="muted small">
+                    {bill.length} order{bill.length > 1 ? 's' : ''} · since {timeAgo(bill[0].createdAt)}
+                  </span>
+                </div>
+                {lines.map((l) => (
+                  <div key={`${l.id}@${l.price}`} className="line">
+                    <span className="qx num">{l.qty}×</span>
+                    <span>
+                      {l.nameEn} <span className="my muted small">{l.nameMy}</span>
+                      <span className="muted small num"> · {ks(l.price)}</span>
+                    </span>
+                    <span className="num">{ks(l.qty * l.price)}</span>
+                  </div>
+                ))}
+                <div className="total">
+                  <span>Total</span>
+                  <span className="num">{ks(billTotal(lines))}</span>
+                </div>
+                <div className="small muted">
+                  {bill.map((o) => (
+                    <div key={o.id}>
+                      Order {timeAgo(o.createdAt)} · {STATUS_LABEL[o.status]} · <span className="num">{ks(o.total)}</span>
+                    </div>
+                  ))}
+                </div>
+                {unserved > 0 && (
+                  <div className="notice">
+                    {unserved} order{unserved > 1 ? 's are' : ' is'} still in the kitchen. Checking out now includes{' '}
+                    {unserved > 1 ? 'them' : 'it'} on the receipt.
+                  </div>
+                )}
+                {!confirming ? (
+                  <button className="btn" onClick={() => setConfirming(true)}>Check out</button>
+                ) : (
+                  <div className="row">
+                    <button className="btn ghost grow" onClick={() => setConfirming(false)} disabled={busy}>Back</button>
+                    <button className="btn jade grow" onClick={() => checkout(selected)} disabled={busy}>
+                      {busy ? 'Checking out…' : `Confirm · paid ${ks(billTotal(lines))}`}
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        </div>
+      </main>
+
+      {receipt && <Receipt receipt={receipt} onClose={() => setReceipt(null)} />}
+    </>
+  );
+}
