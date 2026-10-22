@@ -79,6 +79,10 @@ textarea { min-height: 64px; resize: vertical; }
 .stepper button { width: 38px; height: 38px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--surface); font-size: 20px; font-weight: 700; line-height: 1; display: grid; place-items: center; }
 .stepper button.add { background: var(--turmeric); color: var(--turmeric-ink); border-color: var(--turmeric); }
 .stepper .q { min-width: 20px; text-align: center; font-weight: 700; }
+/* Sold-out items stay on the menu, faded, with a wide "Out of stock" pill instead of + */
+.item.out .item-txt { opacity: .45; }
+.stepper button.out-btn { width: auto; height: 38px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 700;
+  white-space: nowrap; background: var(--sunk); color: var(--muted); border: 1.5px solid var(--line); cursor: not-allowed; }
 .cartbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--surface); border-top: 1px solid var(--line);
   padding: 12px max(16px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
 .cartbar > div { max-width: 560px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; }

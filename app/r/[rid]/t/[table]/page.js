@@ -76,19 +76,20 @@ export default function TablePage({ params }) {
     return () => unsubs.forEach((u) => u());
   }, [orderIds, rid]);
 
-  const available = useMemo(
-    () => menu.filter((m) => m.available !== false).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)),
-    [menu]
+  // Every item is shown; sold-out ones stay on the menu, faded, and can't be added.
+  const items = useMemo(() => [...menu].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)), [menu]);
+  const byId = useMemo(
+    () => Object.fromEntries(items.filter((m) => m.available !== false).map((m) => [m.id, m])),
+    [items]
   );
-  const byId = useMemo(() => Object.fromEntries(available.map((m) => [m.id, m])), [available]);
   const cats = useMemo(() => {
     const list = [];
-    for (const m of available) {
+    for (const m of items) {
       const en = m.category || 'Menu';
       if (!list.find((c) => c.en === en)) list.push({ en, my: m.categoryMy || '' });
     }
     return list;
-  }, [available]);
+  }, [items]);
   const activeCat = cat && cats.find((c) => c.en === cat) ? cat : cats[0]?.en;
 
   // All categories are shown as one continuous list. The category bar sticks to the top,
@@ -297,7 +298,7 @@ export default function TablePage({ params }) {
           </section>
         )}
 
-        {available.length === 0 ? (
+        {items.length === 0 ? (
           <p className="muted">The menu isn&apos;t available right now. Please ask a staff member.</p>
         ) : (
           <>
@@ -313,18 +314,24 @@ export default function TablePage({ params }) {
               <h2 id={`cat-h-${ci}`} className="h2" style={{ padding: '6px 0' }}>
                 {c.en} {c.my && <span className="my muted small" style={{ fontWeight: 400 }}>{c.my}</span>}
               </h2>
-              {available
+              {items
                 .filter((m) => (m.category || 'Menu') === c.en)
                 .map((m) => {
                   const q = cart[m.id] || 0;
+                  const out = m.available === false;
                   return (
-                    <div key={m.id} className="item">
+                    <div key={m.id} className={`item ${out ? 'out' : ''}`}>
                       <div className="item-txt">
                         {m.nameMy && <span className="item-my">{m.nameMy}</span>}
                         <span className="item-en">{m.nameEn}</span>
                         {m.description && <span className="desc">{m.description}</span>}
                         <span className="num" style={{ fontWeight: 700 }}>{ks(m.price)}</span>
                       </div>
+                      {out ? (
+                        <div className="stepper">
+                          <button className="out-btn" disabled aria-label={`${m.nameEn} is out of stock`}>Out of stock</button>
+                        </div>
+                      ) : (
                       <div className="stepper">
                         {q > 0 && (
                           <>
@@ -334,6 +341,7 @@ export default function TablePage({ params }) {
                         )}
                         <button className="add" onClick={() => change(m.id, 1)} aria-label={`Add ${m.nameEn}`}>+</button>
                       </div>
+                      )}
                     </div>
                   );
                 })}
