@@ -1,0 +1,322 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { collection, doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
+import { fb, isConfigured } from '@/lib/firebase';
+import { ks, timeAgo } from '@/lib/format';
+import NotConfigured from '@/components/NotConfigured';
+
+const STATUS = {
+  new: { label: 'Sent to kitchen', step: 1 },
+  preparing: { label: 'Being prepared', step: 2 },
+  served: { label: 'Served', step: 3 },
+};
+
+export default function TablePage({ params }) {
+  const rid = decodeURIComponent(params.rid);
+  const table = Number.parseInt(params.table, 10);
+  const storeKey = `orders:${rid}:${table}`;
+
+  const [restaurant, setRestaurant] = useState(undefined); // undefined = loading, null = not found
+  const [menu, setMenu] = useState([]);
+  const [cart, setCart] = useState({});
+  const [cat, setCat] = useState(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+  const [orderIds, setOrderIds] = useState([]);
+  const [orders, setOrders] = useState({});
+
+  // Restaurant info + live menu (sold-out items disappear instantly)
+  useEffect(() => {
+    if (!isConfigured) return;
+    const { db } = fb();
+    const u1 = onSnapshot(
+      doc(db, 'restaurants', rid),
+      { includeMetadataChanges: true },
+      (s) => {
+        if (s.exists()) setRestaurant(s.data());
+        // Not found in the offline cache only: we don't know yet, keep waiting for the server.
+        else if (s.metadata.fromCache) setRestaurant((r) => (r === undefined ? 'offline' : r));
+        else setRestaurant(null);
+      },
+      () => setRestaurant('offline')
+    );
+    const u2 = onSnapshot(collection(db, 'restaurants', rid, 'menu'), (s) =>
+      setMenu(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+    );
+    return () => {
+      u1();
+      u2();
+    };
+  }, [rid]);
+
+  // Orders this phone placed at this table
+  useEffect(() => {
+    try {
+      setOrderIds(JSON.parse(localStorage.getItem(storeKey) || '[]'));
+    } catch {}
+  }, [storeKey]);
+
+  useEffect(() => {
+    if (!isConfigured || !orderIds.length) return;
+    const { db } = fb();
+    const unsubs = orderIds.map((id) =>
+      onSnapshot(
+        doc(db, 'restaurants', rid, 'orders', id),
+        { includeMetadataChanges: true },
+        (s) =>
+          setOrders((o) => ({
+            ...o,
+            [id]: s.exists() ? { id, ...s.data({ serverTimestamps: 'estimate' }), pending: s.metadata.hasPendingWrites } : null,
+          })),
+        () => {}
+      )
+    );
+    return () => unsubs.forEach((u) => u());
+  }, [orderIds, rid]);
+
+  const available = useMemo(
+    () => menu.filter((m) => m.available !== false).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)),
+    [menu]
+  );
+  const byId = useMemo(() => Object.fromEntries(available.map((m) => [m.id, m])), [available]);
+  const cats = useMemo(() => {
+    const list = [];
+    for (const m of available) {
+      const en = m.category || 'Menu';
+      if (!list.find((c) => c.en === en)) list.push({ en, my: m.categoryMy || '' });
+    }
+    return list;
+  }, [available]);
+  const activeCat = cat && cats.find((c) => c.en === cat) ? cat : cats[0]?.en;
+
+  const cartLines = Object.entries(cart)
+    .filter(([id, q]) => q > 0 && byId[id])
+    .map(([id, qty]) => ({ ...byId[id], qty }));
+  const count = cartLines.reduce((a, l) => a + l.qty, 0);
+  const total = cartLines.reduce((a, l) => a + l.qty * l.price, 0);
+
+  const change = (id, d) =>
+    setCart((c) => {
+      const q = Math.max(0, (c[id] || 0) + d);
+      const next = { ...c, [id]: q };
+      if (!q) delete next[id];
+      return next;
+    });
+
+  function send() {
+    if (!cartLines.length) return;
+    const { db } = fb();
+    const ref = doc(collection(db, 'restaurants', rid, 'orders'));
+    const ids = [ref.id, ...orderIds].slice(0, 5);
+    try {
+      localStorage.setItem(storeKey, JSON.stringify(ids));
+    } catch {}
+    const data = {
+      table,
+      items: cartLines.map((l) => ({ id: l.id, nameEn: l.nameEn, nameMy: l.nameMy || '', price: l.price, qty: l.qty })),
+      total,
+      note: note.trim().slice(0, 200),
+      status: 'new',
+      createdAt: serverTimestamp(),
+    };
+    setOrderIds(ids);
+    setCart({});
+    setNote('');
+    setReviewing(false);
+    setError('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // Not awaited: if the internet is down, Firestore queues the order and sends it when back online.
+    setDoc(ref, data).catch(() => {
+      setError("Your order didn't reach the kitchen. Please try again or tell a staff member.");
+    });
+  }
+
+  if (!isConfigured) return <NotConfigured />;
+  if (restaurant === undefined) return <main className="wrap center"><p className="muted">Loading menu…</p></main>;
+  if (restaurant === 'offline') {
+    return (
+      <main className="wrap center">
+        <div className="sheet">
+          <h1 className="h2">Waiting for internet…</h1>
+          <p className="my">အင်တာနက် ချိတ်ဆက်မှုကို စောင့်နေပါသည်…</p>
+          <p className="muted">The menu will appear as soon as your phone is connected. You can also order with a staff member.</p>
+        </div>
+      </main>
+    );
+  }
+  if (restaurant === null || !(table >= 1 && table <= (restaurant.tables || 0))) {
+    return (
+      <main className="wrap center">
+        <div className="sheet">
+          <h1 className="h2">This QR code doesn&apos;t work</h1>
+          <p className="my">ဤ QR ကုဒ် အသုံးမပြုနိုင်ပါ။ ဝန်ထမ်းကို မေးမြန်းပါ။</p>
+          <p className="muted">Please ask a staff member to take your order.</p>
+        </div>
+      </main>
+    );
+  }
+
+  const myOrders = orderIds
+    .map((id) => orders[id])
+    .filter((o) => o && (STATUS[o.status] || o.status === 'cancelled'));
+
+  return (
+    <>
+      <main className="wrap">
+        <header className="shop">
+          <div>
+            <h1 className="h1">{restaurant.nameEn}</h1>
+            {restaurant.nameMy && <div className="my muted">{restaurant.nameMy}</div>}
+          </div>
+          <div className="table-pill">
+            <small>Table</small>
+            <b className="num">{table}</b>
+          </div>
+        </header>
+
+        {error && <div className="notice">{error}</div>}
+
+        {myOrders.map((o) => {
+          if (o.status === 'cancelled') {
+            return (
+              <div key={o.id} className="notice">
+                One of your orders was cancelled by the restaurant. Please ask a staff member.
+              </div>
+            );
+          }
+          const st = STATUS[o.status];
+          return (
+            <section key={o.id} className="sheet">
+              <div className="t-top">
+                <b>{o.pending ? 'Sending… (waiting for internet)' : st.label}</b>
+                <span className="muted small">{timeAgo(o.createdAt)}</span>
+              </div>
+              <div className="steps">
+                {['Sent', 'Preparing', 'Served'].map((s, i) => (
+                  <div key={s} className={`step ${st.step > i ? 'on' : ''}`}>
+                    <i />
+                    {s}
+                  </div>
+                ))}
+              </div>
+              <div className="t-items">
+                {o.items.map((i) => (
+                  <div key={i.id}>
+                    <span className="qx num">{i.qty}×</span>
+                    <span>{i.nameEn}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="total">
+                <span>Total</span>
+                <span className="num">{ks(o.total)}</span>
+              </div>
+              {o.status === 'served' && (
+                <div className="pay">
+                  <b>Ready to pay</b>
+                  <p className="desc">{restaurant.paymentNote || 'Please pay at the counter.'}</p>
+                </div>
+              )}
+            </section>
+          );
+        })}
+
+        {reviewing && cartLines.length > 0 && (
+          <section className="sheet">
+            <h2 className="h2">Your order · Table {table}</h2>
+            {cartLines.map((l) => (
+              <div key={l.id} className="line">
+                <span className="qx num">{l.qty}×</span>
+                <span>
+                  {l.nameEn} <span className="my desc">{l.nameMy}</span>
+                </span>
+                <span className="num">{ks(l.qty * l.price)}</span>
+              </div>
+            ))}
+            <div className="total">
+              <span>Total</span>
+              <span className="num">{ks(total)}</span>
+            </div>
+            <label className="field" htmlFor="note">
+              Note for the kitchen
+              <textarea id="note" maxLength={200} placeholder="Less spicy, no coriander…" value={note} onChange={(e) => setNote(e.target.value)} />
+            </label>
+            <div className="row">
+              <button className="btn ghost grow" onClick={() => setReviewing(false)}>Keep browsing</button>
+              <button className="btn grow" onClick={send}>Send order</button>
+            </div>
+          </section>
+        )}
+
+        {available.length === 0 ? (
+          <p className="muted">The menu isn&apos;t available right now. Please ask a staff member.</p>
+        ) : (
+          <>
+            <nav className="cats" aria-label="Menu sections">
+              {cats.map((c) => (
+                <button key={c.en} aria-pressed={c.en === activeCat} onClick={() => setCat(c.en)}>
+                  {c.en}
+                </button>
+              ))}
+            </nav>
+            <section>
+              {cats
+                .filter((c) => c.en === activeCat)
+                .map((c) => (
+                  <h2 key={c.en} className="h2" style={{ padding: '6px 0' }}>
+                    {c.en} {c.my && <span className="my muted small" style={{ fontWeight: 400 }}>{c.my}</span>}
+                  </h2>
+                ))}
+              {available
+                .filter((m) => (m.category || 'Menu') === activeCat)
+                .map((m) => {
+                  const q = cart[m.id] || 0;
+                  return (
+                    <div key={m.id} className="item">
+                      <div className="item-txt">
+                        {m.nameMy && <span className="item-my">{m.nameMy}</span>}
+                        <span className="item-en">{m.nameEn}</span>
+                        {m.description && <span className="desc">{m.description}</span>}
+                        <span className="num" style={{ fontWeight: 700 }}>{ks(m.price)}</span>
+                      </div>
+                      <div className="stepper">
+                        {q > 0 && (
+                          <>
+                            <button onClick={() => change(m.id, -1)} aria-label={`Remove one ${m.nameEn}`}>−</button>
+                            <span className="q num">{q}</span>
+                          </>
+                        )}
+                        <button className="add" onClick={() => change(m.id, 1)} aria-label={`Add ${m.nameEn}`}>+</button>
+                      </div>
+                    </div>
+                  );
+                })}
+            </section>
+          </>
+        )}
+      </main>
+
+      {count > 0 && !reviewing && (
+        <div className="cartbar">
+          <div>
+            <div>
+              <div className="desc">{count} item{count > 1 ? 's' : ''}</div>
+              <b className="num" style={{ fontSize: 18 }}>{ks(total)}</b>
+            </div>
+            <button
+              className="btn"
+              onClick={() => {
+                setReviewing(true);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            >
+              Review order
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

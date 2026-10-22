@@ -1,0 +1,78 @@
+rules_version = '2';
+
+// Who can do what:
+// - Anyone (customers, no login) can read a restaurant and its menu, place a new order,
+//   and read back a single order by its id (to see its status).
+// - Staff (logged in, with a staff/{uid} document pointing at the restaurant) can list
+//   all orders, change their status, and edit the menu.
+// - Only the restaurant's owner can change restaurant settings or add staff.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function restaurant(rid) {
+      return get(/databases/$(database)/documents/restaurants/$(rid));
+    }
+
+    function isStaff(rid) {
+      let staffPath = /databases/$(database)/documents/staff/$(request.auth.uid);
+      return signedIn() && exists(staffPath) && get(staffPath).data.restaurantId == rid;
+    }
+
+    function isOwner(rid) {
+      return signedIn() && restaurant(rid).data.ownerUid == request.auth.uid;
+    }
+
+    function validNewOrder(rid) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['table', 'items', 'total', 'note', 'status', 'createdAt'])
+        && d.keys().hasAll(['table', 'items', 'total', 'note', 'status', 'createdAt'])
+        && d.status == 'new'
+        && d.table is int && d.table >= 1 && d.table <= restaurant(rid).data.tables
+        && d.items is list && d.items.size() > 0 && d.items.size() <= 50
+        && d.total is number && d.total >= 0
+        && d.note is string && d.note.size() <= 200
+        && d.createdAt == request.time;
+    }
+
+    match /staff/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['restaurantId', 'role'])
+        && isOwner(request.resource.data.restaurantId);
+      allow update, delete: if false;
+    }
+
+    match /restaurants/{rid} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.tables is int
+        && request.resource.data.tables >= 1 && request.resource.data.tables <= 200;
+      allow update: if signedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.tables is int
+        && request.resource.data.tables >= 1 && request.resource.data.tables <= 200;
+      allow delete: if false;
+
+      match /menu/{itemId} {
+        allow read: if true;
+        allow write: if isStaff(rid);
+      }
+
+      match /orders/{orderId} {
+        allow get: if true;
+        allow list: if isStaff(rid);
+        allow create: if validNewOrder(rid);
+        allow update: if isStaff(rid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && request.resource.data.status in ['new', 'preparing', 'served', 'paid', 'cancelled'];
+        allow delete: if isStaff(rid);
+      }
+    }
+  }
+}
