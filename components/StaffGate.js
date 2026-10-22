@@ -4,20 +4,26 @@ import { signOut } from 'firebase/auth';
 import { fb, isConfigured } from '@/lib/firebase';
 import { useStaff } from '@/lib/useStaff';
 import { useT } from '@/lib/i18n';
-import { canUse, homeOf } from '@/lib/roles';
+import { can } from '@/lib/roles';
 import LoginForm from '@/components/LoginForm';
 import NotConfigured from '@/components/NotConfigured';
 
-// Shown when a kitchen or cashier account opens a screen it isn't allowed to use.
-export function NoAccess({ role }) {
+// Shown when an account opens a screen its role doesn't allow.
+export function NoAccess({ staff }) {
   const { t } = useT();
+  const links = [
+    can(staff, 'kitchen') && ['/kitchen', 'Kitchen screen'],
+    can(staff, 'cashier') && ['/cashier', 'Cashier'],
+  ].filter(Boolean);
   return (
     <main className="wrap center">
       <div className="sheet">
         <h1 className="h2">{t('s_noAccess')}</h1>
-        <p className="muted">{t(role === 'kitchen' ? 's_onlyKitchen' : 's_onlyCashier')}</p>
+        <p className="muted">{links.length ? t('s_noAccessDesc') : t('s_noRole')}</p>
         <div className="row">
-          <a className="btn" href={homeOf(role)}>{role === 'kitchen' ? 'Kitchen screen' : 'Cashier'}</a>
+          {links.map(([href, label]) => (
+            <a key={href} className="btn" href={href}>{label}</a>
+          ))}
           <button className="btn ghost" onClick={() => signOut(fb().auth)}>Log out</button>
         </div>
       </div>
@@ -25,9 +31,7 @@ export function NoAccess({ role }) {
   );
 }
 
-// Shows the login form until a staff member linked to a restaurant is signed in, checks the
-// account's role may use this screen, then renders children(restaurantId, role).
-export default function StaffGate({ title, screen, children }) {
+export default function StaffGate({ title, need, children }) {
   const staff = useStaff();
   const { t } = useT();
   if (!isConfigured) return <NotConfigured />;
@@ -48,6 +52,6 @@ export default function StaffGate({ title, screen, children }) {
       </main>
     );
   }
-  if (screen && !canUse(staff.role, screen)) return <NoAccess role={staff.role} />;
-  return children(staff.restaurantId, staff.role);
+  if (need && !can(staff, need)) return <NoAccess staff={staff} />;
+  return children(staff.restaurantId, staff);
 }

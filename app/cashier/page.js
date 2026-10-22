@@ -10,15 +10,19 @@ import { ks, toMillis } from '@/lib/format';
 import { LangSwitch, ago, pick, useT } from '@/lib/i18n';
 import { OPEN_STATUSES, billLines, billTotal } from '@/lib/bill';
 import StaffGate from '@/components/StaffGate';
+import SoldOutPanel from '@/components/SoldOutPanel';
+import { can } from '@/lib/roles';
+import ScreenLinks from '@/components/ScreenLinks';
 import Receipt from '@/components/Receipt';
 
 export default function CashierPage() {
-  return <StaffGate title="t_cashier" screen="cashier">{(rid) => <Cashier rid={rid} />}</StaffGate>;
+  return <StaffGate title="t_cashier" need="cashier">{(rid, staff) => <Cashier rid={rid} staff={staff} />}</StaffGate>;
 }
 
 const STATUS_LABEL = { new: 'st_new', preparing: 'st_preparing', served: 'st_served' };
 
-function Cashier({ rid }) {
+function Cashier({ rid, staff }) {
+  const [soldOut, setSoldOut] = useState(false);
   const [restaurant, setRestaurant] = useState(null);
   const [orders, setOrders] = useState([]);
   const [loaded, setLoaded] = useState(false);
@@ -145,8 +149,10 @@ function Cashier({ rid }) {
             <span>{t('x_ready')} <b className="num">{readyTables}</b></span>
             <button className="btn ghost sm" onClick={() => signOut(fb().auth)}>{t('logOut')}</button>
           </div>
+          <ScreenLinks staff={staff} here="cashier" onSoldOut={() => setSoldOut(true)} />
           </div>
         </header>
+        {soldOut && <SoldOutPanel rid={rid} onClose={() => setSoldOut(false)} />}
 
         {offline && loaded && (
           <div className="notice">{t('x_offline')}</div>

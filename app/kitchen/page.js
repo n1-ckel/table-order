@@ -9,9 +9,12 @@ import { fb } from '@/lib/firebase';
 import { ks, toMillis } from '@/lib/format';
 import { LangSwitch, ago, pick, useT } from '@/lib/i18n';
 import StaffGate from '@/components/StaffGate';
+import SoldOutPanel from '@/components/SoldOutPanel';
+import ScreenLinks from '@/components/ScreenLinks';
+import { can } from '@/lib/roles';
 
 export default function KitchenPage() {
-  return <StaffGate title="t_kitchen" screen="kitchen">{(rid) => <Kitchen rid={rid} />}</StaffGate>;
+  return <StaffGate title="t_kitchen" need="kitchen">{(rid, staff) => <Kitchen rid={rid} staff={staff} />}</StaffGate>;
 }
 
 // The kitchen only handles cooking: New → Preparing → Served. Served orders go to the
@@ -21,7 +24,8 @@ const NEXT = {
   preparing: { to: 'served', label: 'k_served', cls: 'btn jade sm' },
 };
 
-function Kitchen({ rid }) {
+function Kitchen({ rid, staff }) {
+  const [soldOut, setSoldOut] = useState(false);
   const [restaurant, setRestaurant] = useState(null);
   const [orders, setOrders] = useState([]);
   const [loaded, setLoaded] = useState(false);
@@ -157,8 +161,10 @@ function Kitchen({ rid }) {
           {!awake && <button className="btn ghost sm" onClick={keepAwake}>{t('k_awake')}</button>}
           <button className="btn ghost sm" onClick={() => signOut(fb().auth)}>{t('logOut')}</button>
         </div>
+        <ScreenLinks staff={staff} here="kitchen" onSoldOut={() => setSoldOut(true)} />
         </div>
       </header>
+      {soldOut && <SoldOutPanel rid={rid} onClose={() => setSoldOut(false)} />}
 
       {offline && loaded && (
         <div className="notice">{t('k_offline')}</div>
@@ -201,7 +207,7 @@ function Kitchen({ rid }) {
                   <div className="between">
                     <b className="num">{ks(o.total)}</b>
                     <div className="row">
-                      {o.status === 'new' && (
+                      {o.status === 'new' && can(staff, 'cancel') && (
                         <button className="btn danger sm" onClick={() => setStatus(o.id, 'cancelled')}>{t('cancel')}</button>
                       )}
                       <button className={NEXT[o.status].cls} onClick={() => setStatus(o.id, NEXT[o.status].to)}>
@@ -218,3 +224,4 @@ function Kitchen({ rid }) {
     </main>
   );
 }
+

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { signOut } from 'firebase/auth';
 import {
   addDoc, collection, deleteDoc, doc, onSnapshot, query, setDoc, updateDoc, where, writeBatch,
@@ -16,7 +16,7 @@ import NotConfigured from '@/components/NotConfigured';
 import SalesDashboard from '@/components/SalesDashboard';
 import { NoAccess } from '@/components/StaffGate';
 import { createLogin } from '@/lib/firebase';
-import { isLimited } from '@/lib/roles';
+import { PERMS, isAdminRole } from '@/lib/roles';
 
 export default function AdminPage() {
   const staff = useStaff();
@@ -25,8 +25,8 @@ export default function AdminPage() {
   if (staff.loading) return <main className="wrap center"><p className="muted">{t('loading')}</p></main>;
   if (!staff.user) return <LoginForm title="t_admin" />;
   if (!staff.restaurantId) return <CreateRestaurant uid={staff.user.uid} />;
-  if (isLimited(staff.role)) return <NoAccess role={staff.role} />;
-  return <Admin rid={staff.restaurantId} isOwner={staff.role === 'owner'} uid={staff.user.uid} />;
+  if (!isAdminRole(staff.role)) return <NoAccess staff={staff} />;
+  return <Admin rid={staff.restaurantId} uid={staff.user.uid} />;
 }
 
 /* ---------- First-time setup ---------- */
@@ -104,7 +104,7 @@ function CreateRestaurant({ uid }) {
 }
 
 /* ---------- Admin ---------- */
-function Admin({ rid, isOwner, uid }) {
+function Admin({ rid, uid }) {
   const [tab, setTab] = useState('menu');
   const [restaurant, setRestaurant] = useState(null);
   const [menu, setMenu] = useState([]);
@@ -154,7 +154,7 @@ function Admin({ rid, isOwner, uid }) {
       {tab === 'menu' && <MenuEditor rid={rid} menu={menu} costs={costs} />}
       {tab === 'qr' && restaurant && <QrCodes rid={rid} restaurant={restaurant} />}
       {tab === 'staff' && restaurant && <StaffAccounts rid={rid} restaurant={restaurant} myUid={uid} />}
-      {tab === 'settings' && restaurant && <Settings rid={rid} restaurant={restaurant} isOwner={isOwner} />}
+      {tab === 'settings' && restaurant && <Settings rid={rid} restaurant={restaurant} />}
     </main>
   );
 }
@@ -334,7 +334,7 @@ function QrCodes({ rid, restaurant }) {
   );
 }
 
-function Settings({ rid, restaurant, isOwner }) {
+function Settings({ rid, restaurant }) {
   const [f, setF] = useState({
     nameEn: restaurant.nameEn || '',
     nameMy: restaurant.nameMy || '',
@@ -364,7 +364,6 @@ function Settings({ rid, restaurant, isOwner }) {
   return (
     <form className="sheet" onSubmit={save} style={{ maxWidth: 560 }}>
       <h2 className="h2">{t('a_settingsTitle')}</h2>
-      {!isOwner && <div className="notice info">{t('a_ownerOnly')}</div>}
       <label className="field" htmlFor="s-en">{t('a_nameEn')}<input id="s-en" value={f.nameEn} onChange={set('nameEn')} /></label>
       <label className="field" htmlFor="s-my">{t('a_nameMy')}<input id="s-my" className="my" value={f.nameMy} onChange={set('nameMy')} /></label>
       <label className="field" htmlFor="s-tables">{t('a_tables')}<input id="s-tables" type="number" min={1} max={200} value={f.tables} onChange={set('tables')} /></label>
@@ -374,38 +373,82 @@ function Settings({ rid, restaurant, isOwner }) {
       </label>
       <p className="muted small">{t('a_ridLabel')}: <code>{rid}</code></p>
       {msg && <div className={`notice ${msg === 'a_saved' ? 'info' : ''}`}>{t(msg)}</div>}
-      <button className="btn" disabled={!isOwner}>{t('a_saveSettings')}</button>
+      <button className="btn">{t('a_saveSettings')}</button>
     </form>
   );
 }
 
-/* ---------- Staff accounts ---------- */
-const ROLES = ['kitchen', 'cashier', 'admin'];
+/* ---------- Staff accounts and roles ---------- */
+const DEFAULT_ROLES = [
+  { name: 'Kitchen', perms: ['kitchen', 'cancel', 'soldout'], sort: 1 },
+  { name: 'Cashier', perms: ['cashier'], sort: 2 },
+];
+
+function PermChips({ perms, all }) {
+  const { t } = useT();
+  if (all) return <span className="chip-perm all">{t('perm_all')}</span>;
+  if (!perms?.length) return <span className="chip-perm none">{t('perm_none')}</span>;
+  return PERMS.filter((p) => perms.includes(p)).map((p) => (
+    <span key={p} className="chip-perm">{t(`perm_${p}`)}</span>
+  ));
+}
 
 function StaffAccounts({ rid, restaurant, myUid }) {
   const { t } = useT();
   const [list, setList] = useState(null);
-  const [form, setForm] = useState({ email: '', password: '', role: 'kitchen' });
+  const [roles, setRoles] = useState(null);
+  const [form, setForm] = useState({ email: '', password: '', access: '' });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null); // { ok, key, vars }
   const [confirmRemove, setConfirmRemove] = useState(null);
+  const [confirmRoleDelete, setConfirmRoleDelete] = useState(null);
+  const seeded = useRef(false);
+  const { db } = fb();
 
   useEffect(() => {
-    const q = query(collection(fb().db, 'staff'), where('restaurantId', '==', rid));
-    return onSnapshot(
-      q,
+    const u1 = onSnapshot(
+      query(collection(db, 'staff'), where('restaurantId', '==', rid)),
       (s) => setList(s.docs.map((d) => ({ uid: d.id, ...d.data() }))),
       () => setList('error')
     );
-  }, [rid]);
+    const u2 = onSnapshot(
+      collection(db, 'restaurants', rid, 'roles'),
+      { includeMetadataChanges: true },
+      (s) => {
+        // First visit: create the two starter roles (only once the server confirms there are none).
+        if (s.empty && !s.metadata.fromCache && !seeded.current) {
+          seeded.current = true;
+          const batch = writeBatch(db);
+          DEFAULT_ROLES.forEach((r) => batch.set(doc(collection(db, 'restaurants', rid, 'roles')), r));
+          batch.commit().catch(() => {});
+        }
+        setRoles(s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)));
+      },
+      () => setRoles([])
+    );
+    return () => {
+      u1();
+      u2();
+    };
+  }, [rid, db]);
+
+  const roleById = Object.fromEntries((roles || []).map((r) => [r.id, r]));
+  const isAdminRec = (s) => s.uid === restaurant.ownerUid || isAdminRole(s.role);
+  // What to write on a staff record for a chosen access value: 'admin', a role id, or '' (no role).
+  const accessData = (value) =>
+    value === 'admin'
+      ? { role: 'admin', roleId: null, perms: [] }
+      : { role: 'staff', roleId: value || null, perms: value && roleById[value] ? roleById[value].perms || [] : [] };
+  const accessOf = (s) => (isAdminRole(s.role) ? 'admin' : s.roleId && roleById[s.roleId] ? s.roleId : '');
 
   const ERR = {
     'auth/invalid-email': 'st_errEmail',
     'auth/weak-password': 'st_errPassword',
     'auth/network-request-failed': 's_errNet',
-    'auth/operation-not-allowed': 'st_errFailed',
     exists: 'st_errExists',
   };
+
+  const accessValue = form.access || roles?.[0]?.id || 'admin';
 
   async function add(e) {
     e.preventDefault();
@@ -416,38 +459,130 @@ function StaffAccounts({ rid, restaurant, myUid }) {
     try {
       const uid = await createLogin(email, form.password);
       if (uid === myUid || uid === restaurant.ownerUid) throw Object.assign(new Error('self'), { code: 'self' });
-      await setDoc(doc(fb().db, 'staff', uid), { restaurantId: rid, role: form.role, email });
+      await setDoc(doc(db, 'staff', uid), { restaurantId: rid, email, ...accessData(accessValue) });
       setMsg({ ok: true, key: 'st_added', vars: { email } });
-      setForm({ email: '', password: '', role: form.role });
+      setForm({ email: '', password: '', access: form.access });
     } catch (err) {
       setMsg({ key: err.code === 'self' ? 'st_errSelf' : ERR[err.code] || 'st_errFailed' });
     }
     setBusy(false);
   }
 
-  async function changeRole(s, role) {
+  async function setAccess(s, value) {
+    setMsg(null);
     try {
-      await updateDoc(doc(fb().db, 'staff', s.uid), { role });
+      await updateDoc(doc(db, 'staff', s.uid), accessData(value));
     } catch {
       setMsg({ key: 'st_errFailed' });
     }
   }
 
-  async function remove(s) {
+  async function removeAccount(s) {
     try {
-      await deleteDoc(doc(fb().db, 'staff', s.uid));
+      await deleteDoc(doc(db, 'staff', s.uid));
     } catch {
       setMsg({ key: 'st_errFailed' });
     }
     setConfirmRemove(null);
   }
 
+  const members = (roleId) => (Array.isArray(list) ? list.filter((s) => !isAdminRec(s) && s.roleId === roleId) : []);
+
+  // Saving a role also updates everyone who has it, so their access changes straight away.
+  async function saveRole(role, changes) {
+    setMsg(null);
+    try {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'restaurants', rid, 'roles', role.id), changes);
+      if (changes.perms) members(role.id).forEach((s) => batch.update(doc(db, 'staff', s.uid), { perms: changes.perms }));
+      await batch.commit();
+    } catch {
+      setMsg({ key: 'st_errFailed' });
+    }
+  }
+
+  async function addRole() {
+    try {
+      await addDoc(collection(db, 'restaurants', rid, 'roles'), {
+        name: t('st_newRoleName'),
+        perms: [],
+        sort: Math.max(0, ...(roles || []).map((r) => r.sort ?? 0)) + 1,
+      });
+    } catch {
+      setMsg({ key: 'st_errFailed' });
+    }
+  }
+
+  async function deleteRole(role) {
+    try {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'restaurants', rid, 'roles', role.id));
+      members(role.id).forEach((s) => batch.update(doc(db, 'staff', s.uid), { roleId: null, perms: [] }));
+      await batch.commit();
+    } catch {
+      setMsg({ key: 'st_errFailed' });
+    }
+    setConfirmRoleDelete(null);
+  }
+
   const sorted = Array.isArray(list)
-    ? [...list].sort((a, b) => (a.uid === restaurant.ownerUid ? -1 : b.uid === restaurant.ownerUid ? 1 : (a.email || '').localeCompare(b.email || '')))
+    ? [...list].sort((a, b) => {
+        const rank = (s) => (s.uid === restaurant.ownerUid ? 0 : isAdminRole(s.role) ? 1 : 2);
+        return rank(a) - rank(b) || (a.email || '').localeCompare(b.email || '');
+      })
     : [];
 
+  const AccessOptions = () => (
+    <>
+      <option value="admin">{t('st_adminOption')}</option>
+      {(roles || []).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+    </>
+  );
+
   return (
-    <div className="grid2" style={{ alignItems: 'start' }}>
+    <div className="staff-grid">
+      <section className="sheet">
+        <h2 className="h2">{t('st_accounts')}</h2>
+        <p className="muted small">{t('st_accountsDesc')}</p>
+        {msg && <div className={`notice ${msg.ok ? 'info' : ''}`}>{t(msg.key, msg.vars)}</div>}
+        {list === null && <p className="muted">{t('loading')}</p>}
+        {list === 'error' && <div className="notice">{t('st_errLoad')}</div>}
+        {sorted.map((s) => {
+          const isOwnerRow = s.uid === restaurant.ownerUid;
+          const isMe = s.uid === myUid;
+          const value = accessOf(s);
+          return (
+            <div key={s.uid} className="staff-row">
+              <div style={{ minWidth: 0 }}>
+                <div style={{ overflowWrap: 'anywhere' }}>
+                  <b>{s.email || (isMe ? t('st_you') : `${t('st_noEmail')} (${s.uid.slice(0, 6)})`)}</b>
+                  {isMe && s.email && <span className="muted small"> · {t('st_you')}</span>}
+                </div>
+                <div className="role-line">
+                  <span className={`role-name ${isAdminRec(s) ? 'admin' : value ? '' : 'none'}`}>
+                    {isOwnerRow ? t('role_owner') : isAdminRole(s.role) ? t('role_admin') : value ? roleById[value].name : t('st_noRoleShort')}
+                  </span>
+                  <PermChips perms={s.perms} all={isAdminRec(s)} />
+                </div>
+              </div>
+              {!isOwnerRow && !isMe && (
+                <div className="row">
+                  <select className="search" aria-label={t('st_role')} value={value} onChange={(e) => setAccess(s, e.target.value)}>
+                    {!value && <option value="">{t('st_noRoleShort')}</option>}
+                    <AccessOptions />
+                  </select>
+                  {confirmRemove === s.uid ? (
+                    <button className="btn danger sm" onClick={() => removeAccount(s)}>{t('st_confirmRemove')}</button>
+                  ) : (
+                    <button className="btn danger sm" onClick={() => setConfirmRemove(s.uid)}>{t('st_remove')}</button>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </section>
+
       <form className="sheet" onSubmit={add}>
         <h2 className="h2">{t('st_add')}</h2>
         <p className="muted small">{t('st_addDesc')}</p>
@@ -461,51 +596,73 @@ function StaffAccounts({ rid, restaurant, myUid }) {
         </label>
         <label className="field" htmlFor="st-role">
           {t('st_role')}
-          <select id="st-role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-            {ROLES.map((r) => <option key={r} value={r}>{t(`role_${r}`)}</option>)}
+          <select id="st-role" value={accessValue} onChange={(e) => setForm({ ...form, access: e.target.value })}>
+            <AccessOptions />
           </select>
         </label>
-        <p className="muted small">{t(`role_${form.role}_desc`)}</p>
-        {msg && <div className={`notice ${msg.ok ? 'info' : ''}`}>{t(msg.key, msg.vars)}</div>}
+        <div className="role-line">
+          <PermChips perms={roleById[accessValue]?.perms} all={accessValue === 'admin'} />
+        </div>
         <button className="btn" disabled={busy}>{busy ? t('st_adding') : t('st_addBtn')}</button>
       </form>
 
-      <section className="sheet">
-        <h2 className="h2">{t('st_accounts')}</h2>
-        {list === null && <p className="muted">{t('loading')}</p>}
-        {list === 'error' && <div className="notice">{t('st_errLoad')}</div>}
-        {sorted.map((s) => {
-          const isOwnerRow = s.uid === restaurant.ownerUid;
-          const isMe = s.uid === myUid;
-          return (
-            <div key={s.uid} className="menu-row">
-              <div style={{ minWidth: 0 }}>
-                <div style={{ overflowWrap: 'anywhere' }}>
-                  <b>{s.email || (isMe ? t('st_you') : s.uid.slice(0, 8))}</b>
-                  {isMe && s.email && <span className="muted small"> · {t('st_you')}</span>}
-                </div>
-                <div className="muted small">{isOwnerRow ? t('role_owner') : t(`role_${ROLES.includes(s.role) ? s.role : 'admin'}`)}</div>
-              </div>
-              {!isOwnerRow && !isMe && (
-                <div className="row">
-                  <select
-                    className="search"
-                    aria-label={t('st_role')}
-                    value={ROLES.includes(s.role) ? s.role : 'admin'}
-                    onChange={(e) => changeRole(s, e.target.value)}
-                  >
-                    {ROLES.map((r) => <option key={r} value={r}>{t(`role_${r}`)}</option>)}
-                  </select>
-                  {confirmRemove === s.uid ? (
-                    <button className="btn danger sm" onClick={() => remove(s)}>{t('st_confirmRemove')}</button>
-                  ) : (
-                    <button className="btn danger sm" onClick={() => setConfirmRemove(s.uid)}>{t('st_remove')}</button>
-                  )}
-                </div>
+      <section className="sheet roles-sheet">
+        <div className="between">
+          <h2 className="h2">{t('st_roles')}</h2>
+          <button type="button" className="btn ghost sm" onClick={addRole}>{t('st_newRole')}</button>
+        </div>
+        <p className="muted small">{t('st_rolesDesc')}</p>
+        <div className="role-card admin">
+          <b>{t('role_admin')}</b>
+          <span className="muted small">{t('st_adminDesc')}</span>
+        </div>
+        {roles === null && <p className="muted">{t('loading')}</p>}
+        {roles?.map((r) => (
+          <div key={r.id} className="role-card">
+            <div className="between">
+              <input
+                className="role-title"
+                aria-label={t('st_roleName')}
+                defaultValue={r.name}
+                key={r.name}
+                maxLength={30}
+                onBlur={(e) => {
+                  const name = e.target.value.trim();
+                  if (name && name !== r.name) saveRole(r, { name });
+                  else e.target.value = r.name;
+                }}
+              />
+              <span className="muted small">{t('st_members', { n: members(r.id).length })}</span>
+            </div>
+            <div className="perm-list">
+              {PERMS.map((p) => (
+                <label key={p} className="perm">
+                  <input
+                    type="checkbox"
+                    checked={(r.perms || []).includes(p)}
+                    onChange={(e) => {
+                      const perms = e.target.checked ? [...new Set([...(r.perms || []), p])] : (r.perms || []).filter((x) => x !== p);
+                      saveRole(r, { perms: PERMS.filter((x) => perms.includes(x)) });
+                    }}
+                  />
+                  <span>
+                    <b>{t(`perm_${p}`)}</b>
+                    <span className="muted small">{t(`perm_${p}_d`)}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <div className="row" style={{ justifyContent: 'flex-end' }}>
+              {confirmRoleDelete === r.id ? (
+                <button type="button" className="btn danger sm" onClick={() => deleteRole(r)}>
+                  {members(r.id).length ? t('st_confirmDeleteRoleN', { n: members(r.id).length }) : t('a_confirmDelete')}
+                </button>
+              ) : (
+                <button type="button" className="btn danger sm" onClick={() => setConfirmRoleDelete(r.id)}>{t('st_deleteRole')}</button>
               )}
             </div>
-          );
-        })}
+          </div>
+        ))}
       </section>
     </div>
   );
