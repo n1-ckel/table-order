@@ -189,45 +189,50 @@ export default function TablePage({ params }) {
       return next;
     });
 
-  // The order review is its own screen. It gets a #review history entry, so the phone's
-  // Back button returns to the menu, at the same scroll position the customer left.
+  // Orders from this phone that are still in progress (sent, preparing, or served and unpaid).
+  const activeOrders = orderIds.map((id) => orders[id]).filter((o) => o && STATUS[o.status]);
+
+  // "Your order" is its own screen: the order being put together (review + send) and the
+  // status of orders already sent. It gets a #order history entry, so the phone's Back
+  // button returns to the menu, at the same scroll position the customer left.
   const menuScrollRef = useRef(0);
-  const sentRef = useRef(false);
+  const lastSentRef = useRef(null);
 
   function openReview() {
     menuScrollRef.current = window.scrollY;
     try {
-      history.pushState({ review: true }, '', '#review');
+      history.pushState({ order: true }, '', '#order');
     } catch {}
     setReviewing(true);
     window.scrollTo(0, 0);
   }
   function backToMenu() {
     setReviewing(false);
-    const y = sentRef.current ? 0 : menuScrollRef.current;
-    sentRef.current = false;
+    const y = menuScrollRef.current;
     setTimeout(() => {
       window.scrollTo(0, y);
       window.dispatchEvent(new Event('scroll'));
     }, 0);
   }
   function closeReview() {
-    if (window.location.hash === '#review') history.back(); // popstate below finishes it
+    if (window.location.hash === '#order') history.back(); // popstate below finishes it
     else backToMenu();
   }
   useEffect(() => {
-    const onPop = () => (window.location.hash === '#review' ? setReviewing(true) : backToMenu());
+    const onPop = () => (window.location.hash === '#order' ? setReviewing(true) : backToMenu());
     window.addEventListener('popstate', onPop);
-    // Opened or reloaded directly on #review (cart is empty then): start on the menu.
-    if (window.location.hash === '#review') history.replaceState(null, '', window.location.pathname);
+    // Opened or reloaded directly on #order: start on the menu.
+    if (window.location.hash === '#order') history.replaceState(null, '', window.location.pathname);
     return () => window.removeEventListener('popstate', onPop);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // Removing the last item on the review screen goes back to the menu.
+  // Nothing left to show (cart emptied, no orders in progress): go back to the menu.
+  // An order that was just sent counts as in progress until its status arrives.
+  const justSentLoading = lastSentRef.current && orders[lastSentRef.current] === undefined;
   useEffect(() => {
-    if (reviewing && count === 0 && !sentRef.current) closeReview();
+    if (reviewing && count === 0 && activeOrders.length === 0 && !justSentLoading) closeReview();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reviewing, count]);
+  }, [reviewing, count, activeOrders.length, justSentLoading]);
 
   function send() {
     if (!cartLines.length) return;
@@ -249,9 +254,9 @@ export default function TablePage({ params }) {
     setCart({});
     setNote('');
     setError('');
-    // Back to the menu, scrolled to the top where the new order's status card appears.
-    sentRef.current = true;
-    closeReview();
+    // Stay on this screen: the new order's status card appears at the top.
+    lastSentRef.current = ref.id;
+    window.scrollTo(0, 0);
     // Not awaited: if the internet is down, Firestore queues the order and sends it when back online.
     setDoc(ref, data).catch(() => {
       setError("Your order didn't reach the kitchen. Please try again or tell a staff member.");
@@ -283,12 +288,56 @@ export default function TablePage({ params }) {
     );
   }
 
-  const myOrders = orderIds
-    .map((id) => orders[id])
-    .filter((o) => o && (o.status === 'cancelled' ? showCancel(o) : STATUS[o.status]));
+  // One cancellation notice at most, however many orders were cancelled.
+  const cancelNotice = cancelVisible && (
+    <div className="notice breathe" role="status">
+      One of your orders was cancelled by the restaurant. Please ask a staff member.
+      <span className="my" style={{ display: 'block', marginTop: 4 }}>
+        သင်၏ မှာယူမှုတစ်ခုကို ဆိုင်မှ ပယ်ဖျက်လိုက်ပါသည်။ ဝန်ထမ်းကို မေးမြန်းပါ။
+      </span>
+    </div>
+  );
 
-  // ---------- Order review screen ----------
-  if (reviewing && cartLines.length > 0) {
+  const statusCard = (o) => {
+    const st = STATUS[o.status];
+    return (
+      <section key={o.id} className="sheet">
+        <div className="t-top">
+          <b>{o.pending ? 'Sending… (waiting for internet)' : st.label}</b>
+          <span className="muted small">{timeAgo(o.createdAt)}</span>
+        </div>
+        <div className="steps">
+          {['Sent', 'Preparing', 'Served'].map((s, i) => (
+            <div key={s} className={`step ${st.step > i ? 'on' : ''}`}>
+              <i />
+              {s}
+            </div>
+          ))}
+        </div>
+        <div className="t-items">
+          {o.items.map((i) => (
+            <div key={i.id}>
+              <span className="qx num">{i.qty}×</span>
+              <span>{i.nameEn}</span>
+            </div>
+          ))}
+        </div>
+        <div className="total">
+          <span>Total</span>
+          <span className="num">{ks(o.total)}</span>
+        </div>
+        {o.status === 'served' && (
+          <div className="pay">
+            <b>Ready to pay</b>
+            <p className="desc">{restaurant.paymentNote || 'Please pay at the counter.'}</p>
+          </div>
+        )}
+      </section>
+    );
+  };
+
+  // ---------- "Your order" screen: review + send, and status of sent orders ----------
+  if (reviewing && (cartLines.length > 0 || activeOrders.length > 0 || justSentLoading)) {
     return (
       <>
         <main className="wrap">
@@ -306,8 +355,12 @@ export default function TablePage({ params }) {
             </p>
           </div>
 
+          {cancelNotice}
           {error && <div className="notice">{error}</div>}
 
+          {cartLines.length > 0 && (
+          <>
+          <h2 className="h2">Not sent yet</h2>
           <section className="sheet">
             {cartLines.map((l) => (
               <div key={l.id} className="item">
@@ -334,16 +387,32 @@ export default function TablePage({ params }) {
             Note for the kitchen
             <textarea id="note" maxLength={200} placeholder="Less spicy, no coriander…" value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
+          </>
+          )}
+
+          {activeOrders.length > 0 && (
+            <>
+              <h2 className="h2">Order status</h2>
+              {activeOrders.map(statusCard)}
+            </>
+          )}
         </main>
 
         <div className="cartbar">
-          <div>
+          {cartLines.length > 0 ? (
             <div>
-              <div className="desc">{count} item{count > 1 ? 's' : ''}</div>
-              <b className="num" style={{ fontSize: 18 }}>{ks(total)}</b>
+              <div>
+                <div className="desc">{count} item{count > 1 ? 's' : ''}</div>
+                <b className="num" style={{ fontSize: 18 }}>{ks(total)}</b>
+              </div>
+              <button className="btn" onClick={send}>Send order</button>
             </div>
-            <button className="btn" onClick={send}>Send order</button>
-          </div>
+          ) : (
+            <div>
+              <div className="desc">Want something else?</div>
+              <button className="btn" onClick={closeReview}>Order more</button>
+            </div>
+          )}
         </div>
       </>
     );
@@ -364,55 +433,8 @@ export default function TablePage({ params }) {
           </div>
         </header>
 
+        {cancelNotice}
         {error && <div className="notice">{error}</div>}
-
-        {myOrders.map((o) => {
-          if (o.status === 'cancelled') {
-            return (
-              <div key={o.id} className="notice breathe" role="status">
-                One of your orders was cancelled by the restaurant. Please ask a staff member.
-                <span className="my" style={{ display: 'block', marginTop: 4 }}>
-                  သင်၏ မှာယူမှုတစ်ခုကို ဆိုင်မှ ပယ်ဖျက်လိုက်ပါသည်။ ဝန်ထမ်းကို မေးမြန်းပါ။
-                </span>
-              </div>
-            );
-          }
-          const st = STATUS[o.status];
-          return (
-            <section key={o.id} className="sheet">
-              <div className="t-top">
-                <b>{o.pending ? 'Sending… (waiting for internet)' : st.label}</b>
-                <span className="muted small">{timeAgo(o.createdAt)}</span>
-              </div>
-              <div className="steps">
-                {['Sent', 'Preparing', 'Served'].map((s, i) => (
-                  <div key={s} className={`step ${st.step > i ? 'on' : ''}`}>
-                    <i />
-                    {s}
-                  </div>
-                ))}
-              </div>
-              <div className="t-items">
-                {o.items.map((i) => (
-                  <div key={i.id}>
-                    <span className="qx num">{i.qty}×</span>
-                    <span>{i.nameEn}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="total">
-                <span>Total</span>
-                <span className="num">{ks(o.total)}</span>
-              </div>
-              {o.status === 'served' && (
-                <div className="pay">
-                  <b>Ready to pay</b>
-                  <p className="desc">{restaurant.paymentNote || 'Please pay at the counter.'}</p>
-                </div>
-              )}
-            </section>
-          );
-        })}
 
         {items.length === 0 ? (
           <p className="muted">The menu isn&apos;t available right now. Please ask a staff member.</p>
@@ -467,17 +489,35 @@ export default function TablePage({ params }) {
         )}
       </main>
 
-      {count > 0 && !reviewing && (
+      {/* Always-reachable bar: review the cart, or check the status of sent orders. */}
+      {(count > 0 || activeOrders.length > 0) && !reviewing && (
         <div className="cartbar">
-          <div>
+          {count > 0 ? (
             <div>
-              <div className="desc">{count} item{count > 1 ? 's' : ''}</div>
-              <b className="num" style={{ fontSize: 18 }}>{ks(total)}</b>
+              <div>
+                <div className="desc">
+                  {count} item{count > 1 ? 's' : ''}
+                  {activeOrders.length > 0 && ` · ${activeOrders.length} order${activeOrders.length > 1 ? 's' : ''} in progress`}
+                </div>
+                <b className="num" style={{ fontSize: 18 }}>{ks(total)}</b>
+              </div>
+              <button className="btn" onClick={openReview}>
+                Review order
+              </button>
             </div>
-            <button className="btn" onClick={openReview}>
-              Review order
-            </button>
-          </div>
+          ) : (
+            <div>
+              <div>
+                <div className="desc">
+                  {activeOrders.length} order{activeOrders.length > 1 ? 's' : ''} in progress
+                </div>
+                <b>{STATUS[activeOrders[0].status].label}</b>
+              </div>
+              <button className="btn jade" onClick={openReview}>
+                Order status
+              </button>
+            </div>
+          )}
         </div>
       )}
     </>
