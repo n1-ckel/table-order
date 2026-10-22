@@ -243,7 +243,7 @@ function Kitchen({ rid }) {
             {[
               ['new', 'New', 'No new orders.'],
               ['preparing', 'Preparing', 'Nothing being prepared.'],
-              ['served', 'Served · not checked out', 'No served orders waiting for checkout.'],
+              // Served orders leave the kitchen and only appear on the table's bill (Tables & bills).
             ].map(([key, title, empty]) => {
               const list = lane(key);
               return (
