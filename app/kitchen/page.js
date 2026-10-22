@@ -121,7 +121,13 @@ function Kitchen({ rid }) {
       return n;
     });
     try {
-      await updateDoc(doc(fb().db, 'restaurants', rid, 'orders', id), { status, updatedAt: serverTimestamp() });
+      // `by` records which staff account made the change (for the cancelled-orders log).
+      const { db, auth } = fb();
+      await updateDoc(doc(db, 'restaurants', rid, 'orders', id), {
+        status,
+        updatedAt: serverTimestamp(),
+        by: auth.currentUser?.email || '',
+      });
     } catch {
       setError("Couldn't update that order. Try again.");
     }

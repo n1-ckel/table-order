@@ -188,6 +188,11 @@ textarea { min-height: 64px; resize: vertical; }
 .receipt-row { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: baseline; text-align: left; background: none; border: 0;
   border-bottom: 1px dashed var(--line); padding: 10px 4px; }
 .receipt-row:hover { background: var(--sunk); }
+.period-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.pick { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.pick span.on { color: var(--ink); }
+.pick input { width: auto; padding: 7px 10px; }
+.search { width: 190px; max-width: 100%; padding: 7px 10px; }
 
 /* Admin */
 .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }

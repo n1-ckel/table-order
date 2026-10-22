@@ -71,9 +71,11 @@ service cloud.firestore {
         // which is how a table's running bill is shown on their phone.
         allow list: if isStaff(rid) || resource.data.status in ['new', 'preparing', 'served'];
         allow create: if validNewOrder(rid);
+        // Staff move orders along; `by` must be the email of the staff member making the change.
         allow update: if isStaff(rid)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
-          && request.resource.data.status in ['new', 'preparing', 'served', 'paid', 'cancelled'];
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'by'])
+          && request.resource.data.status in ['new', 'preparing', 'served', 'paid', 'cancelled']
+          && (!('by' in request.resource.data) || request.resource.data.by == request.auth.token.email);
         allow delete: if isStaff(rid);
       }
 
@@ -82,9 +84,23 @@ service cloud.firestore {
         allow read, write: if isStaff(rid);
       }
 
-      // Receipts are created at checkout and only staff can see them. They are never edited.
+      // Receipt number counters, one per year (receipts-2026). They only ever go up by one.
+      match /counters/{counterId} {
+        allow read: if isStaff(rid);
+        allow create: if isStaff(rid) && request.resource.data.last == 1;
+        allow update: if isStaff(rid) && request.resource.data.last == resource.data.last + 1;
+      }
+
+      // Receipts are created at checkout and only staff can see them. They are never edited
+      // or deleted. Each takes the next number from that year's counter in the same step,
+      // and records the email of the cashier who checked out.
       match /receipts/{receiptId} {
-        allow read, create: if isStaff(rid);
+        allow read: if isStaff(rid);
+        allow create: if isStaff(rid)
+          && request.resource.data.cashier == request.auth.token.email
+          && request.resource.data.year is int
+          && request.resource.data.number is int
+          && getAfter(/databases/$(database)/documents/restaurants/$(rid)/counters/$('receipts-' + string(request.resource.data.year))).data.last == request.resource.data.number;
         allow update, delete: if false;
       }
     }

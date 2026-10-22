@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { signOut } from 'firebase/auth';
 import {
-  collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, writeBatch,
+  collection, doc, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp,
 } from 'firebase/firestore';
 import { fb } from '@/lib/firebase';
 import { ks, timeAgo, toMillis } from '@/lib/format';
@@ -79,29 +79,47 @@ function Cashier({ rid }) {
     setBusy(true);
     setError('');
     const lines = billLines(list);
-    const { db } = fb();
+    const { db, auth } = fb();
+    const email = auth.currentUser?.email || '';
+    const year = new Date().getFullYear();
+    const counterRef = doc(db, 'restaurants', rid, 'counters', `receipts-${year}`);
     const rref = doc(collection(db, 'restaurants', rid, 'receipts'));
-    const data = {
+    const base = {
       table: n,
       items: lines.map((l) => (typeof costs[l.id] === 'number' ? { ...l, cost: costs[l.id] } : l)),
       total: billTotal(lines),
       orderIds: list.map((o) => o.id),
       restaurantName: restaurant?.nameEn || '',
       restaurantNameMy: restaurant?.nameMy || '',
-      createdAt: serverTimestamp(),
+      cashier: email,
+      year,
     };
-    const batch = writeBatch(db);
-    batch.set(rref, data);
-    list.forEach((o) =>
-      batch.update(doc(db, 'restaurants', rid, 'orders', o.id), { status: 'paid', updatedAt: serverTimestamp() })
-    );
     try {
-      await batch.commit();
-      setReceipt({ ...data, id: rref.id, createdAt: new Date() });
+      // All in one step: take the next receipt number, save the receipt, mark the orders paid.
+      // If another cashier checks out at the same moment, numbers still never repeat or skip.
+      const number = await runTransaction(db, async (tx) => {
+        const counter = await tx.get(counterRef);
+        const orderSnaps = await Promise.all(list.map((o) => tx.get(doc(db, 'restaurants', rid, 'orders', o.id))));
+        if (orderSnaps.some((s) => !s.exists() || !OPEN_STATUSES.includes(s.data().status))) {
+          throw new Error('changed');
+        }
+        const next = (counter.exists() ? counter.data().last : 0) + 1;
+        tx.set(counterRef, { last: next });
+        tx.set(rref, { ...base, number: next, createdAt: serverTimestamp() });
+        list.forEach((o) =>
+          tx.update(doc(db, 'restaurants', rid, 'orders', o.id), { status: 'paid', updatedAt: serverTimestamp(), by: email })
+        );
+        return next;
+      });
+      setReceipt({ ...base, number, id: rref.id, createdAt: new Date() });
       setSelected(null);
       setConfirming(false);
-    } catch {
-      setError("Couldn't check out this table. Check the connection and try again.");
+    } catch (e) {
+      setError(
+        e?.message === 'changed'
+          ? 'This bill changed while checking out (an order was added, cancelled or already paid). Check the bill and try again.'
+          : "Couldn't check out this table. Check the connection and try again."
+      );
     }
     setBusy(false);
   }

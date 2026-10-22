@@ -1,6 +1,7 @@
 'use client';
 
 import { ks } from '@/lib/format';
+import { receiptNo } from '@/lib/bill';
 
 // On-screen receipt with Print. When printing, only the receipt is printed (80 mm wide).
 export default function Receipt({ receipt, onClose }) {
@@ -15,7 +16,7 @@ export default function Receipt({ receipt, onClose }) {
             {receipt.restaurantNameMy && <div className="my">{receipt.restaurantNameMy}</div>}
           </div>
           <div className="r-rule" />
-          <div className="r-row"><span>Receipt</span><span>#{receipt.id.slice(0, 6).toUpperCase()}</span></div>
+          <div className="r-row"><span>Receipt</span><span>{receiptNo(receipt)}</span></div>
           <div className="r-row"><span>Table</span><span>{receipt.table}</span></div>
           <div className="r-row"><span>Date</span><span>{when}</span></div>
           <div className="r-rule" />
