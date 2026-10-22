@@ -168,8 +168,8 @@ textarea { min-height: 64px; resize: vertical; }
 .seg { display: inline-flex; flex-wrap: wrap; gap: 4px; background: var(--sunk); border-radius: 999px; padding: 4px; }
 .seg button { border: 0; background: none; border-radius: 999px; padding: 7px 14px; font-weight: 600; font-size: 14px; color: var(--muted); }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
-.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-@media (max-width: 820px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 520px) { .kpis { grid-template-columns: 1fr; } }
 .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .kpi b { font-family: var(--f-display); font-size: clamp(20px, 2.6vw, 28px); line-height: 1.15; overflow-wrap: anywhere; }
 .bars-wrap { overflow-x: auto; }

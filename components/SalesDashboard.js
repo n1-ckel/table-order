@@ -208,23 +208,19 @@ export default function SalesDashboard({ rid, costs }) {
   };
 
   function exportReceipts() {
-    const rows = [['Receipt no', 'Date', 'Time', 'Table', 'Dishes', 'Total (Ks)', 'Cost (Ks)', 'Profit (Ks)', 'Checked out by']];
+    const rows = [['Receipt no', 'Date', 'Time', 'Table', 'Dishes', 'Total (Ks)', 'Checked out by']];
     for (const r of [...receipts].reverse()) {
       const qty = (r.items || []).reduce((a, l) => a + l.qty, 0);
-      const known = (r.items || []).every((l) => typeof lineCost(l, costs) === 'number');
-      const cost = (r.items || []).reduce((a, l) => a + l.qty * (lineCost(l, costs) || 0), 0);
-      rows.push([receiptNo(r), date(r.createdAt), time(r.createdAt), r.table, qty, r.total, known ? cost : '', known ? r.total - cost : '', r.cashier || '']);
+      rows.push([receiptNo(r), date(r.createdAt), time(r.createdAt), r.table, qty, r.total, r.cashier || '']);
     }
     downloadCsv(`receipts-${b.file}.csv`, rows);
   }
 
   function exportItems() {
-    const rows = [['Receipt no', 'Date', 'Time', 'Table', 'Dish', 'Dish (Burmese)', 'Qty', 'Unit price (Ks)', 'Line total (Ks)', 'Unit cost (Ks)', 'Line profit (Ks)']];
+    const rows = [['Receipt no', 'Date', 'Time', 'Table', 'Dish', 'Dish (Burmese)', 'Qty', 'Unit price (Ks)', 'Line total (Ks)']];
     for (const r of [...receipts].reverse()) {
       for (const l of r.items || []) {
-        const c = lineCost(l, costs);
-        const known = typeof c === 'number';
-        rows.push([receiptNo(r), date(r.createdAt), time(r.createdAt), r.table, l.nameEn, l.nameMy || '', l.qty, l.price, l.qty * l.price, known ? c : '', known ? l.qty * (l.price - c) : '']);
+        rows.push([receiptNo(r), date(r.createdAt), time(r.createdAt), r.table, l.nameEn, l.nameMy || '', l.qty, l.price, l.qty * l.price]);
       }
     }
     downloadCsv(`sold-dishes-${b.file}.csv`, rows);
@@ -299,13 +295,6 @@ export default function SalesDashboard({ rid, costs }) {
                 <span className="muted small">{b.label}</span>
               </div>
               <div className="kpi">
-                <span className="label">Profit</span>
-                <b className="num">{stats.margin === null ? '—' : ks(stats.profit)}</b>
-                <span className="muted small">
-                  {stats.margin === null ? 'Add dish costs to see profit' : `${pct(stats.margin)} margin`}
-                </span>
-              </div>
-              <div className="kpi">
                 <span className="label">Bills paid</span>
                 <b className="num">{stats.count}</b>
                 <span className="muted small">avg {ks(Math.round(stats.avg))}</span>
@@ -317,12 +306,6 @@ export default function SalesDashboard({ rid, costs }) {
               </div>
             </div>
 
-            {stats.uncostedQty > 0 && (
-              <div className="notice">
-                Profit leaves out {stats.uncostedQty} dish{stats.uncostedQty > 1 ? 'es' : ''} sold without a cost (
-                {pct(1 - stats.costedShare)} of sales). Add a cost to each dish in the Menu tab to include them.
-              </div>
-            )}
 
             <section className="sheet">
               <div className="between">
@@ -360,7 +343,6 @@ export default function SalesDashboard({ rid, costs }) {
                           <th>Dish</th>
                           <th className="r">Sold</th>
                           <th className="r">Sales</th>
-                          <th className="r">Profit</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -371,7 +353,6 @@ export default function SalesDashboard({ rid, costs }) {
                             </td>
                             <td className="r num">{it.qty}</td>
                             <td className="r num">{ks(it.sales)}</td>
-                            <td className="r num">{it.costed ? ks(it.profit) : <span className="muted">no cost</span>}</td>
                           </tr>
                         ))}
                       </tbody>
