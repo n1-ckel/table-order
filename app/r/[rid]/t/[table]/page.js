@@ -118,18 +118,24 @@ export default function TablePage({ params }) {
   }, [cats]);
 
   // Keep the highlighted category button visible in the horizontally scrolling bar.
-  useEffect(() => {
+  // Skipped during a tap-jump: two smooth scrolls at once make Chrome cancel the page scroll.
+  function centerChip(btn, behavior) {
     const nav = navRef.current;
-    const btn = nav?.querySelector('[aria-pressed="true"]');
-    if (nav && btn) {
-      nav.scrollTo({ left: btn.offsetLeft - nav.clientWidth / 2 + btn.offsetWidth / 2, behavior: 'smooth' });
-    }
+    if (nav && btn) nav.scrollTo({ left: btn.offsetLeft - nav.clientWidth / 2 + btn.offsetWidth / 2, behavior });
+  }
+  useEffect(() => {
+    if (Date.now() < jumpingRef.current) return;
+    centerChip(navRef.current?.querySelector('[aria-pressed="true"]'), 'smooth');
   }, [activeCat]);
 
-  function jumpTo(i, en) {
+  function jumpTo(i, en, btn) {
+    jumpingRef.current = Date.now() + 900;
     setCat(en);
-    jumpingRef.current = Date.now() + 800;
-    document.getElementById(`cat-${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    centerChip(btn, 'auto');
+    const el = document.getElementById(`cat-${i}`);
+    if (!el) return;
+    const navH = navRef.current ? navRef.current.offsetHeight : 0;
+    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - navH - 4, behavior: 'smooth' });
   }
 
   const cartLines = Object.entries(cart)
@@ -297,7 +303,7 @@ export default function TablePage({ params }) {
           <>
             <nav className="cats" aria-label="Menu sections" ref={navRef}>
               {cats.map((c, i) => (
-                <button key={c.en} aria-pressed={c.en === activeCat} onClick={() => jumpTo(i, c.en)}>
+                <button key={c.en} aria-pressed={c.en === activeCat} onClick={(e) => jumpTo(i, c.en, e.currentTarget)}>
                   {c.en}
                 </button>
               ))}
