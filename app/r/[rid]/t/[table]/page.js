@@ -7,6 +7,7 @@ import { ks, toMillis } from '@/lib/format';
 import { LangSwitch, ago, pick, useT } from '@/lib/i18n';
 import { OPEN_STATUSES, billLines, billTotal } from '@/lib/bill';
 import NotConfigured from '@/components/NotConfigured';
+import DishPhoto from '@/components/DishPhoto';
 
 const STATUS = {
   new: { label: 'c_stNew', step: 1 },
@@ -516,7 +517,8 @@ export default function TablePage({ params }) {
                   const q = cart[m.id] || 0;
                   const out = m.available === false;
                   return (
-                    <div key={m.id} className={`item ${out ? 'out' : ''}`}>
+                    <div key={m.id} className={`item with-photo ${out ? 'out' : ''}`}>
+                      <DishPhoto src={m.photo} name={m.nameEn} />
                       <div className="item-txt">
                         {m.nameMy && <span className="item-my">{m.nameMy}</span>}
                         <span className="item-en">{m.nameEn}</span>

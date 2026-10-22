@@ -20,6 +20,8 @@ import { NoAccess } from '@/components/StaffGate';
 import { createLogin } from '@/lib/staffFirebase';
 import { PERMS, isAdminRole } from '@/lib/roles';
 import { canCreateRestaurant } from '@/lib/platform';
+import { squarePhoto } from '@/lib/photo';
+import DishPhoto from '@/components/DishPhoto';
 
 export default function AdminPage() {
   const staff = useStaff();
@@ -173,7 +175,7 @@ function Admin({ rid, uid }) {
   );
 }
 
-const EMPTY = { nameMy: '', nameEn: '', description: '', price: '', cost: '', category: '', categoryMy: '' };
+const EMPTY = { nameMy: '', nameEn: '', description: '', price: '', cost: '', category: '', categoryMy: '', photo: '' };
 
 function MenuEditor({ rid, menu, costs }) {
   const [form, setForm] = useState(EMPTY);
@@ -214,6 +216,7 @@ function MenuEditor({ rid, menu, costs }) {
       price,
       category: form.category.trim() || 'Menu',
       categoryMy: form.categoryMy.trim(),
+      photo: form.photo || '',
     };
     const { db } = fb();
     const cost = String(form.cost).trim() === '' ? null : Number(form.cost);
@@ -259,6 +262,40 @@ function MenuEditor({ rid, menu, costs }) {
         <label className="field" htmlFor="m-my">{t('a_nameMy')}<input id="m-my" className="my" value={form.nameMy} onChange={set('nameMy')} /></label>
         <label className="field" htmlFor="m-en">{t('a_nameEn')}<input id="m-en" value={form.nameEn} onChange={set('nameEn')} required /></label>
         <label className="field" htmlFor="m-desc">{t('a_desc')}<input id="m-desc" value={form.description} onChange={set('description')} /></label>
+        <div className="field">
+          {t('a_photo')}
+          <div className="photo-pick">
+            <DishPhoto src={form.photo} name={form.nameEn} size={88} />
+            <div className="row">
+              <label className="btn ghost sm" htmlFor="m-photo" style={{ cursor: 'pointer' }}>
+                {form.photo ? t('a_photoChange') : t('a_photoAdd')}
+              </label>
+              <input
+                id="m-photo"
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  try {
+                    const photo = await squarePhoto(file);
+                    setForm((f) => ({ ...f, photo }));
+                  } catch {
+                    setError('a_photoFail');
+                  }
+                }}
+              />
+              {form.photo && (
+                <button type="button" className="btn ghost sm" onClick={() => setForm((f) => ({ ...f, photo: '' }))}>
+                  {t('a_photoRemove')}
+                </button>
+              )}
+            </div>
+          </div>
+          <span className="muted small" style={{ fontWeight: 400 }}>{t('a_photoHint')}</span>
+        </div>
         <div className="grid2">
           <label className="field" htmlFor="m-price">{t('a_price')}<input id="m-price" type="number" min={0} step={50} value={form.price} onChange={set('price')} required /></label>
           <label className="field" htmlFor="m-cat">
@@ -289,11 +326,14 @@ function MenuEditor({ rid, menu, costs }) {
         )}
         {menu.map((m) => (
           <div key={m.id} className={`menu-row ${m.available === false ? 'off' : ''}`}>
-            <div style={{ minWidth: 0 }}>
+            <div style={{ minWidth: 0, display: 'flex', gap: 12, alignItems: 'center' }}>
+              <DishPhoto src={m.photo} name={m.nameEn} size={48} />
+              <div style={{ minWidth: 0 }}>
               <div><b>{pick(lang, m.nameEn, m.nameMy)}</b> <span className={`muted small ${lang === 'my' ? '' : 'my'}`}>{lang === 'my' ? (m.nameMy ? m.nameEn : '') : m.nameMy}</span></div>
               <div className="muted small num">
                 {pick(lang, m.category, m.categoryMy)} · {ks(m.price)}
                 {m.available === false ? ` · ${t('a_soldOut')}` : ''}
+              </div>
               </div>
             </div>
             <div className="row">

@@ -277,3 +277,11 @@ html[lang="my"] .label { letter-spacing: 0; text-transform: none; }
 }
 /* Long receipt / dish lists: skip drawing rows that are scrolled out of view. */
 .receipt-row, .staff-row, .menu-row { content-visibility: auto; contain-intrinsic-size: auto 52px; }
+
+/* Dish photos: a square in front of each menu item */
+.item.with-photo { grid-template-columns: 84px minmax(0, 1fr) auto; gap: 14px; }
+.dish-photo { width: 84px; height: 84px; border-radius: 14px; object-fit: cover; background: var(--sunk); border: 1px solid var(--line); flex: none; display: grid; place-items: center; }
+.dish-photo.empty { font-family: var(--f-display); font-weight: 700; font-size: 28px; color: var(--muted); }
+.item.out .dish-photo { opacity: .45; filter: grayscale(1); }
+.photo-pick { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+@media (max-width: 360px) { .item.with-photo { grid-template-columns: 68px minmax(0, 1fr) auto; } .item.with-photo .dish-photo { width: 68px; height: 68px; } }
