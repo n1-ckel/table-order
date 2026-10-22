@@ -102,6 +102,11 @@ textarea { min-height: 64px; resize: vertical; }
 .step i { display: block; height: 6px; border-radius: 3px; background: var(--sunk); }
 .step.on { color: var(--ink); font-weight: 600; }
 .step.on i { background: var(--jade); }
+/* The stage the order is in right now pulses, so it reads as "in progress" */
+.step.current i { animation: pulse-bar 1.6s ease-in-out infinite; }
+@keyframes pulse-bar { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .step.current i { animation: none; } }
+.head-right { display: flex; align-items: center; gap: 10px; flex: none; }
 .pay { background: var(--sunk); border-radius: 12px; padding: 12px; }
 
 /* Kitchen */

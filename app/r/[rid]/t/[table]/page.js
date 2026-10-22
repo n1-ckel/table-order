@@ -308,7 +308,7 @@ export default function TablePage({ params }) {
         </div>
         <div className="steps">
           {['Sent', 'Preparing', 'Served'].map((s, i) => (
-            <div key={s} className={`step ${st.step > i ? 'on' : ''}`}>
+            <div key={s} className={`step ${st.step > i ? 'on' : ''} ${st.step === i + 1 ? 'current' : ''}`}>
               <i />
               {s}
             </div>
@@ -398,8 +398,8 @@ export default function TablePage({ params }) {
           )}
         </main>
 
-        <div className="cartbar">
-          {cartLines.length > 0 ? (
+        {cartLines.length > 0 && (
+          <div className="cartbar">
             <div>
               <div>
                 <div className="desc">{count} item{count > 1 ? 's' : ''}</div>
@@ -407,13 +407,8 @@ export default function TablePage({ params }) {
               </div>
               <button className="btn" onClick={send}>Send order</button>
             </div>
-          ) : (
-            <div>
-              <div className="desc">Want something else?</div>
-              <button className="btn" onClick={closeReview}>Order more</button>
-            </div>
-          )}
-        </div>
+          </div>
+        )}
       </>
     );
   }
@@ -427,9 +422,16 @@ export default function TablePage({ params }) {
             <h1 className="h1">{restaurant.nameEn}</h1>
             {restaurant.nameMy && <div className="my muted">{restaurant.nameMy}</div>}
           </div>
-          <div className="table-pill">
-            <small>Table</small>
-            <b className="num">{table}</b>
+          <div className="head-right">
+            {activeOrders.length > 0 && (
+              <button className="btn jade sm" onClick={openReview}>
+                Order status
+              </button>
+            )}
+            <div className="table-pill">
+              <small>Table</small>
+              <b className="num">{table}</b>
+            </div>
           </div>
         </header>
 
@@ -489,35 +491,17 @@ export default function TablePage({ params }) {
         )}
       </main>
 
-      {/* Always-reachable bar: review the cart, or check the status of sent orders. */}
-      {(count > 0 || activeOrders.length > 0) && !reviewing && (
+      {count > 0 && !reviewing && (
         <div className="cartbar">
-          {count > 0 ? (
+          <div>
             <div>
-              <div>
-                <div className="desc">
-                  {count} item{count > 1 ? 's' : ''}
-                  {activeOrders.length > 0 && ` · ${activeOrders.length} order${activeOrders.length > 1 ? 's' : ''} in progress`}
-                </div>
-                <b className="num" style={{ fontSize: 18 }}>{ks(total)}</b>
-              </div>
-              <button className="btn" onClick={openReview}>
-                Review order
-              </button>
+              <div className="desc">{count} item{count > 1 ? 's' : ''}</div>
+              <b className="num" style={{ fontSize: 18 }}>{ks(total)}</b>
             </div>
-          ) : (
-            <div>
-              <div>
-                <div className="desc">
-                  {activeOrders.length} order{activeOrders.length > 1 ? 's' : ''} in progress
-                </div>
-                <b>{STATUS[activeOrders[0].status].label}</b>
-              </div>
-              <button className="btn jade" onClick={openReview}>
-                Order status
-              </button>
-            </div>
-          )}
+            <button className="btn" onClick={openReview}>
+              Review order
+            </button>
+          </div>
         </div>
       )}
     </>
