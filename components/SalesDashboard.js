@@ -231,10 +231,10 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
   };
 
   function exportReceipts() {
-    const rows = [['Receipt no', 'Date', 'Time', 'Table', 'Dishes', 'Total (Ks)', 'Checked out by']];
+    const rows = [['Receipt no', 'Date', 'Time', 'Table', 'Dishes', 'Total (Ks)']];
     for (const r of [...receipts].reverse()) {
       const qty = (r.items || []).reduce((a, l) => a + l.qty, 0);
-      rows.push([receiptNo(r), date(r.createdAt), time(r.createdAt), r.table, qty, r.total, r.cashier || '']);
+      rows.push([receiptNo(r), date(r.createdAt), time(r.createdAt), r.table, qty, r.total]);
     }
     downloadCsv(`receipts-${b.file}.csv`, rows);
   }
@@ -250,10 +250,10 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
   }
 
   function exportCancelled() {
-    const rows = [['Ordered (date)', 'Ordered (time)', 'Cancelled (date)', 'Cancelled (time)', 'Table', 'Dishes', 'Value (Ks)', 'Cancelled by']];
+    const rows = [['Ordered (date)', 'Ordered (time)', 'Cancelled (date)', 'Cancelled (time)', 'Table', 'Dishes', 'Value (Ks)']];
     for (const o of [...cancelled].reverse()) {
       const dishes = (o.items || []).map((i) => `${i.qty}x ${i.nameEn}`).join('; ');
-      rows.push([date(o.createdAt), time(o.createdAt), date(o.updatedAt), time(o.updatedAt), o.table, dishes, o.total, o.by || '']);
+      rows.push([date(o.createdAt), time(o.createdAt), date(o.updatedAt), time(o.updatedAt), o.table, dishes, o.total]);
     }
     downloadCsv(`cancelled-orders-${b.file}.csv`, rows);
   }
@@ -446,7 +446,6 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
                         <span className="num">{receiptNo(r)}</span>
                         <span className="muted small">
                           Table {r.table} · {when(r.createdAt)}
-                          {r.cashier ? ` · ${r.cashier}` : ''}
                         </span>
                         <b className="num">{ks(r.total)}</b>
                       </button>
@@ -472,7 +471,6 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
                         <th>Table</th>
                         <th>Dishes</th>
                         <th className="r">Value</th>
-                        <th>By</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -481,9 +479,7 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
                           <td className="num" style={{ whiteSpace: 'nowrap' }}>{when(o.updatedAt)}</td>
                           <td className="num">{o.table}</td>
                           <td>{(o.items || []).map((i) => `${i.qty}× ${i.nameEn}`).join(', ')}</td>
-                          <td className="r num">{ks(o.total)}</td>
-                          <td className="muted small">{o.by || 'not recorded'}</td>
-                        </tr>
+                          <td className="r num">{ks(o.total)}</td>                        </tr>
                       ))}
                     </tbody>
                   </table>
