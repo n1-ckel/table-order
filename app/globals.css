@@ -184,6 +184,9 @@ textarea { min-height: 64px; resize: vertical; }
 .tbl th { text-align: left; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .tbl td { padding: 8px; border-bottom: 1px dashed var(--line); }
 .tbl .r { text-align: right; white-space: nowrap; }
+/* Long lists scroll inside their card; the column headings stay visible */
+.scroll-box { max-height: 360px; overflow: auto; overscroll-behavior: contain; }
+.scroll-box thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
 .receipt-list { display: flex; flex-direction: column; }
 .receipt-row { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: baseline; text-align: left; background: none; border: 0;
   border-bottom: 1px dashed var(--line); padding: 10px 4px; }

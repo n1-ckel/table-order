@@ -411,7 +411,7 @@ export default function SalesDashboard({ rid, costs }) {
               ) : cancelled.length === 0 ? (
                 <p className="muted">No cancelled orders in this period.</p>
               ) : (
-                <div className="tbl-wrap">
+                <div className="tbl-wrap scroll-box">
                   <table className="tbl">
                     <thead>
                       <tr>
