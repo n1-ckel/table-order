@@ -72,7 +72,7 @@ function downloadCsv(name, rows) {
 
 const lineCost = (l, costs) => (typeof l.cost === 'number' ? l.cost : costs[l.id]);
 
-export default function SalesDashboard({ rid, costs }) {
+export default function SalesDashboard({ rid, costs, menu = [] }) {
   const [period, setPeriod] = useState({ kind: 'today' });
   const [receipts, setReceipts] = useState(null);
   const [cancelled, setCancelled] = useState(null);
@@ -183,10 +183,15 @@ export default function SalesDashboard({ rid, costs }) {
       count: receipts.length,
       avg: receipts.length ? sales / receipts.length : 0,
       uncostedQty,
-      top: [...items.values()].sort((a, c) => c.sales - a.sales).slice(0, 10),
+      // Every dish, most ordered first (ties: higher sales first). Dishes on the menu that
+      // weren't ordered in this period come last with 0, so slow sellers are visible too.
+      ranking: [
+        ...items.values(),
+        ...menu.filter((m) => !items.has(m.id)).map((m) => ({ id: m.id, nameEn: m.nameEn, nameMy: m.nameMy, qty: 0, sales: 0 })),
+      ].sort((a, c) => c.qty - a.qty || c.sales - a.sales),
       buckets,
     };
-  }, [receipts, costs, b]);
+  }, [receipts, costs, b, menu]);
 
   // Receipt list: search by receipt number or table.
   const filtered = useMemo(() => {
@@ -333,21 +338,23 @@ export default function SalesDashboard({ rid, costs }) {
             <div className="grid2" style={{ alignItems: 'start' }}>
               <section className="sheet">
                 <h2 className="h2">Best sellers</h2>
-                {stats.top.length === 0 ? (
+                {stats.count === 0 ? (
                   <p className="muted">Nothing sold in this period.</p>
                 ) : (
-                  <div className="tbl-wrap">
+                  <div className="tbl-wrap scroll-box">
                     <table className="tbl">
                       <thead>
                         <tr>
+                          <th className="r">#</th>
                           <th>Dish</th>
                           <th className="r">Sold</th>
                           <th className="r">Sales</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {stats.top.map((it) => (
-                          <tr key={it.id}>
+                        {stats.ranking.map((it, i) => (
+                          <tr key={it.id} className={it.qty ? '' : 'unsold'}>
+                            <td className="r num muted">{i + 1}</td>
                             <td>
                               {it.nameEn} <span className="my muted small">{it.nameMy}</span>
                             </td>
@@ -379,7 +386,16 @@ export default function SalesDashboard({ rid, costs }) {
                 {filtered.length === 0 ? (
                   <p className="muted">{receipts.length ? 'No receipts match.' : 'No receipts in this period.'}</p>
                 ) : (
-                  <div className="receipt-list">
+                  <div
+                    className="receipt-list scroll-box"
+                    // Load 50 more as the list is scrolled near its end
+                    onScroll={(e) => {
+                      const el = e.currentTarget;
+                      if (el.scrollTop + el.clientHeight > el.scrollHeight - 80 && shown < filtered.length) {
+                        setShown((n) => n + 50);
+                      }
+                    }}
+                  >
                     {filtered.slice(0, shown).map((r) => (
                       <button
                         key={r.id}
@@ -394,11 +410,7 @@ export default function SalesDashboard({ rid, costs }) {
                         <b className="num">{ks(r.total)}</b>
                       </button>
                     ))}
-                    {filtered.length > shown && (
-                      <button className="btn ghost sm" style={{ marginTop: 10 }} onClick={() => setShown((n) => n + 50)}>
-                        Show more ({filtered.length - shown} left)
-                      </button>
-                    )}
+                    {filtered.length > shown && <p className="muted small" style={{ padding: '10px 4px' }}>Loading more…</p>}
                   </div>
                 )}
               </section>

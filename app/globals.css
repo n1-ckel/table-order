@@ -187,6 +187,7 @@ textarea { min-height: 64px; resize: vertical; }
 /* Long lists scroll inside their card; the column headings stay visible */
 .scroll-box { max-height: 360px; overflow: auto; overscroll-behavior: contain; }
 .scroll-box thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+.tbl tr.unsold td { color: var(--muted); }
 .receipt-list { display: flex; flex-direction: column; }
 .receipt-row { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: baseline; text-align: left; background: none; border: 0;
   border-bottom: 1px dashed var(--line); padding: 10px 4px; }

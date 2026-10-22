@@ -136,7 +136,7 @@ function Admin({ rid, isOwner }) {
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
-      {tab === 'sales' && <SalesDashboard rid={rid} costs={costs} />}
+      {tab === 'sales' && <SalesDashboard rid={rid} costs={costs} menu={menu} />}
       {tab === 'menu' && <MenuEditor rid={rid} menu={menu} costs={costs} />}
       {tab === 'qr' && restaurant && <QrCodes rid={rid} restaurant={restaurant} />}
       {tab === 'settings' && restaurant && <Settings rid={rid} restaurant={restaurant} isOwner={isOwner} />}
