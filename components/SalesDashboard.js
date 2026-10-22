@@ -193,6 +193,24 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
     };
   }, [receipts, costs, b, menu]);
 
+  // Best sellers category filter: categories in menu order; a dish no longer on the menu
+  // counts as "Other". Ranks restart at #1 within the chosen category.
+  const [bestCat, setBestCat] = useState('');
+  const catOf = useMemo(() => Object.fromEntries(menu.map((m) => [m.id, m.category || 'Menu'])), [menu]);
+  const categories = useMemo(() => {
+    const list = [];
+    for (const m of [...menu].sort((a, c) => (a.sort ?? 0) - (c.sort ?? 0))) {
+      const c = m.category || 'Menu';
+      if (!list.includes(c)) list.push(c);
+    }
+    if (stats?.ranking.some((it) => !catOf[it.id])) list.push('Other');
+    return list;
+  }, [menu, stats, catOf]);
+  const ranking = useMemo(
+    () => (stats ? stats.ranking.filter((it) => !bestCat || (catOf[it.id] || 'Other') === bestCat) : []),
+    [stats, bestCat, catOf]
+  );
+
   // Receipt list: search by receipt number or table.
   const filtered = useMemo(() => {
     if (!receipts) return [];
@@ -337,7 +355,25 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
 
             <div className="grid2" style={{ alignItems: 'start' }}>
               <section className="sheet">
-                <h2 className="h2">Best sellers</h2>
+                <div className="between">
+                  <h2 className="h2">Best sellers</h2>
+                  {categories.length > 1 && (
+                    <select
+                      id="best-category"
+                      className="search"
+                      aria-label="Show category"
+                      value={bestCat}
+                      onChange={(e) => setBestCat(e.target.value)}
+                    >
+                      <option value="">All categories</option>
+                      {categories.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
                 {stats.count === 0 ? (
                   <p className="muted">Nothing sold in this period.</p>
                 ) : (
@@ -352,7 +388,12 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {stats.ranking.map((it, i) => (
+                        {ranking.length === 0 && (
+                          <tr>
+                            <td colSpan={4} className="muted">No dishes in this category.</td>
+                          </tr>
+                        )}
+                        {ranking.map((it, i) => (
                           <tr key={it.id} className={it.qty ? '' : 'unsold'}>
                             <td className="r num muted">{i + 1}</td>
                             <td>
