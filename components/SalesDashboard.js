@@ -260,7 +260,8 @@ export default function SalesDashboard({ rid, costs }) {
               type="date"
               max={isoDay(new Date())}
               value={period.kind === 'day' ? period.value : ''}
-              onChange={(e) => e.target.value && setPeriod({ kind: 'day', value: e.target.value })}
+              // Clear (empty value) goes back to Today
+              onChange={(e) => setPeriod(e.target.value ? { kind: 'day', value: e.target.value } : { kind: 'today' })}
             />
           </label>
           <label className="pick" htmlFor="pick-month">
@@ -270,7 +271,8 @@ export default function SalesDashboard({ rid, costs }) {
               type="month"
               max={isoMonth(new Date())}
               value={period.kind === 'month' ? period.value : ''}
-              onChange={(e) => e.target.value && setPeriod({ kind: 'month', value: e.target.value })}
+              // Clear (empty value) goes back to Today
+              onChange={(e) => setPeriod(e.target.value ? { kind: 'month', value: e.target.value } : { kind: 'today' })}
             />
           </label>
         </div>
