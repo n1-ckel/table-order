@@ -10,15 +10,17 @@ import { fb, isConfigured } from '@/lib/firebase';
 import { useStaff } from '@/lib/useStaff';
 import { ks, slugify } from '@/lib/format';
 import { SAMPLE_MENU } from '@/lib/sampleMenu';
+import { LangSwitch, pick, useT } from '@/lib/i18n';
 import LoginForm from '@/components/LoginForm';
 import NotConfigured from '@/components/NotConfigured';
 import SalesDashboard from '@/components/SalesDashboard';
 
 export default function AdminPage() {
   const staff = useStaff();
+  const { t } = useT();
   if (!isConfigured) return <NotConfigured />;
-  if (staff.loading) return <main className="wrap center"><p className="muted">Loading…</p></main>;
-  if (!staff.user) return <LoginForm title="Menu & settings" />;
+  if (staff.loading) return <main className="wrap center"><p className="muted">{t('loading')}</p></main>;
+  if (!staff.user) return <LoginForm title="t_admin" />;
   if (!staff.restaurantId) return <CreateRestaurant uid={staff.user.uid} />;
   return <Admin rid={staff.restaurantId} isOwner={staff.role === 'owner'} />;
 }
@@ -32,11 +34,12 @@ function CreateRestaurant({ uid }) {
   const [tables, setTables] = useState(10);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { t } = useT();
   const slug = ridTouched ? slugify(rid) : slugify(nameEn);
 
   async function create(e) {
     e.preventDefault();
-    if (!slug) return setError('Enter a restaurant name.');
+    if (!slug) return setError('a_enterName');
     setBusy(true);
     setError('');
     const { db } = fb();
@@ -50,7 +53,7 @@ function CreateRestaurant({ uid }) {
       });
       await setDoc(doc(db, 'staff', uid), { restaurantId: slug, role: 'owner' });
     } catch {
-      setError('That restaurant ID is already taken, or the database rules are not published yet (README step 4). Try a different ID.');
+      setError('a_createErr');
     }
     setBusy(false);
   }
@@ -58,19 +61,22 @@ function CreateRestaurant({ uid }) {
   return (
     <main className="wrap center">
       <form className="sheet" onSubmit={create}>
-        <span className="label">First-time setup</span>
-        <h1 className="h2">Create your restaurant</h1>
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+          <span className="label">{t('a_setup')}</span>
+          <LangSwitch />
+        </div>
+        <h1 className="h2">{t('a_create')}</h1>
         <label className="field" htmlFor="nameEn">
-          Name (English)
+          {t('a_nameEn')}
           <input id="nameEn" value={nameEn} onChange={(e) => setNameEn(e.target.value)} placeholder="Shwe Taung Teahouse" required />
         </label>
         <label className="field" htmlFor="nameMy">
-          Name (Burmese)
+          {t('a_nameMy')}
           <input id="nameMy" className="my" value={nameMy} onChange={(e) => setNameMy(e.target.value)} placeholder="ရွှေတောင် လက်ဖက်ရည်ဆိုင်" />
         </label>
         <div className="grid2">
           <label className="field" htmlFor="rid">
-            Restaurant ID (in the web address)
+            {t('a_rid')}
             <input
               id="rid"
               value={ridTouched ? rid : slug}
@@ -81,13 +87,13 @@ function CreateRestaurant({ uid }) {
             />
           </label>
           <label className="field" htmlFor="tables">
-            Number of tables
+            {t('a_tables')}
             <input id="tables" type="number" min={1} max={200} value={tables} onChange={(e) => setTables(e.target.value)} />
           </label>
         </div>
-        <p className="muted small">Customer links will look like /r/{slug || 'your-restaurant'}/t/1. The ID can&apos;t be changed later.</p>
-        {error && <div className="notice">{error}</div>}
-        <button className="btn" disabled={busy}>{busy ? 'Creating…' : 'Create restaurant'}</button>
+        <p className="muted small">{t('a_ridHint', { id: slug || 'your-restaurant' })}</p>
+        {error && <div className="notice">{t(error)}</div>}
+        <button className="btn" disabled={busy}>{busy ? t('a_creating') : t('a_create')}</button>
       </form>
     </main>
   );
@@ -99,6 +105,7 @@ function Admin({ rid, isOwner }) {
   const [restaurant, setRestaurant] = useState(null);
   const [menu, setMenu] = useState([]);
   const [costs, setCosts] = useState({}); // dish id -> cost (Ks); stored separately so customers never see it
+  const { lang, t } = useT();
 
   useEffect(() => {
     const { db } = fb();
@@ -122,18 +129,19 @@ function Admin({ rid, isOwner }) {
     <main className="wide">
       <header className="between no-print">
         <div>
-          <span className="label">Menu &amp; settings</span>
-          <h1 className="h1">{restaurant?.nameEn || '…'}</h1>
+          <span className="label">{t('t_admin')}</span>
+          <h1 className="h1">{restaurant ? pick(lang, restaurant.nameEn, restaurant.nameMy) : '…'}</h1>
         </div>
-        <div className="row">
-          <a className="btn ghost sm" href="/kitchen">Kitchen screen</a>
-          <a className="btn ghost sm" href="/cashier">Cashier</a>
-          <button className="btn ghost sm" onClick={() => signOut(fb().auth)}>Log out</button>
+        <div className="row" style={{ alignItems: 'center' }}>
+          <LangSwitch />
+          <a className="btn ghost sm" href="/kitchen">{t('t_kitchen')}</a>
+          <a className="btn ghost sm" href="/cashier">{t('t_cashier')}</a>
+          <button className="btn ghost sm" onClick={() => signOut(fb().auth)}>{t('logOut')}</button>
         </div>
       </header>
       <div className="tabs no-print" role="tablist">
-        {[['sales', 'Sales'], ['menu', 'Menu'], ['qr', 'Table QR codes'], ['settings', 'Settings']].map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>
+        {[['sales', 'a_tabSales'], ['menu', 'a_tabMenu'], ['qr', 'a_tabQr'], ['settings', 'a_tabSettings']].map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{t(l)}</button>
         ))}
       </div>
       {tab === 'sales' && <SalesDashboard rid={rid} costs={costs} menu={menu} />}
@@ -152,6 +160,7 @@ function MenuEditor({ rid, menu, costs }) {
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { lang, t } = useT();
   const categories = useMemo(() => {
     const m = new Map();
     menu.forEach((i) => i.category && !m.has(i.category) && m.set(i.category, i.categoryMy || ''));
@@ -174,7 +183,7 @@ function MenuEditor({ rid, menu, costs }) {
   async function save(e) {
     e.preventDefault();
     const price = Number(form.price);
-    if (!form.nameEn.trim() || !(price >= 0)) return setError('Add an English name and a price.');
+    if (!form.nameEn.trim() || !(price >= 0)) return setError('a_needName');
     setBusy(true);
     setError('');
     const data = {
@@ -198,7 +207,7 @@ function MenuEditor({ rid, menu, costs }) {
       setForm(EMPTY);
       setEditing(null);
     } catch {
-      setError("Couldn't save. Check your connection and try again.");
+      setError('a_saveFail');
     }
     setBusy(false);
   }
@@ -211,7 +220,7 @@ function MenuEditor({ rid, menu, costs }) {
     try {
       await batch.commit();
     } catch {
-      setError("Couldn't add the sample menu. Try again.");
+      setError('a_sampleFail');
     }
     setBusy(false);
   }
@@ -225,61 +234,62 @@ function MenuEditor({ rid, menu, costs }) {
   return (
     <div className="grid2" style={{ alignItems: 'start' }}>
       <form className="sheet" onSubmit={save}>
-        <h2 className="h2">{editing ? 'Edit item' : 'Add item'}</h2>
-        <label className="field" htmlFor="m-my">Name (Burmese)<input id="m-my" className="my" value={form.nameMy} onChange={set('nameMy')} /></label>
-        <label className="field" htmlFor="m-en">Name (English)<input id="m-en" value={form.nameEn} onChange={set('nameEn')} required /></label>
-        <label className="field" htmlFor="m-desc">Description<input id="m-desc" value={form.description} onChange={set('description')} /></label>
+        <h2 className="h2">{editing ? t('a_editItem') : t('a_addItem')}</h2>
+        <label className="field" htmlFor="m-my">{t('a_nameMy')}<input id="m-my" className="my" value={form.nameMy} onChange={set('nameMy')} /></label>
+        <label className="field" htmlFor="m-en">{t('a_nameEn')}<input id="m-en" value={form.nameEn} onChange={set('nameEn')} required /></label>
+        <label className="field" htmlFor="m-desc">{t('a_desc')}<input id="m-desc" value={form.description} onChange={set('description')} /></label>
         <div className="grid2">
-          <label className="field" htmlFor="m-price">Price (Ks)<input id="m-price" type="number" min={0} step={50} value={form.price} onChange={set('price')} required /></label>
+          <label className="field" htmlFor="m-price">{t('a_price')}<input id="m-price" type="number" min={0} step={50} value={form.price} onChange={set('price')} required /></label>
           <label className="field" htmlFor="m-cat">
-            Category
+            {t('a_category')}
             <input id="m-cat" list="cats" value={form.category} onChange={set('category')} placeholder="Drinks" />
             <datalist id="cats">{categories.map(([en]) => <option key={en} value={en} />)}</datalist>
           </label>
         </div>
-        <label className="field" htmlFor="m-catmy">Category (Burmese)<input id="m-catmy" className="my" value={form.categoryMy} onChange={set('categoryMy')} /></label>
+        <label className="field" htmlFor="m-catmy">{t('a_categoryMy')}<input id="m-catmy" className="my" value={form.categoryMy} onChange={set('categoryMy')} /></label>
         <label className="field" htmlFor="m-cost">
-          Cost to make (Ks) · optional, staff only
-          <input id="m-cost" type="number" min={0} step={50} value={form.cost} onChange={set('cost')} placeholder="Used for profit on the Sales tab" />
+          {t('a_cost')}
+          <input id="m-cost" type="number" min={0} step={50} value={form.cost} onChange={set('cost')} placeholder={t('a_costPh')} />
         </label>
-        {error && <div className="notice">{error}</div>}
+        {error && <div className="notice">{t(error)}</div>}
         <div className="row">
           {editing && (
-            <button type="button" className="btn ghost grow" onClick={() => { setEditing(null); setForm(EMPTY); }}>Cancel</button>
+            <button type="button" className="btn ghost grow" onClick={() => { setEditing(null); setForm(EMPTY); }}>{t('cancel')}</button>
           )}
-          <button className="btn grow" disabled={busy}>{editing ? 'Save changes' : 'Add to menu'}</button>
+          <button className="btn grow" disabled={busy}>{editing ? t('a_saveChanges') : t('a_addToMenu')}</button>
         </div>
       </form>
 
       <section className="sheet">
         <div className="between">
-          <h2 className="h2">Menu ({menu.length})</h2>
+          <h2 className="h2">{t('a_menuCount', { n: menu.length })}</h2>
         </div>
         {menu.length === 0 && (
           <div className="notice info">
-            <p>Your menu is empty. Add items with the form, or start from a sample Myanmar teahouse menu and edit it.</p>
-            <button className="btn sm" style={{ marginTop: 10 }} onClick={loadSample} disabled={busy}>Add sample menu</button>
+            <p>{t('a_menuEmpty')}</p>
+            <button className="btn sm" style={{ marginTop: 10 }} onClick={loadSample} disabled={busy}>{t('a_addSample')}</button>
           </div>
         )}
         {menu.map((m) => (
           <div key={m.id} className={`menu-row ${m.available === false ? 'off' : ''}`}>
             <div style={{ minWidth: 0 }}>
-              <div><b>{m.nameEn}</b> <span className="my muted small">{m.nameMy}</span></div>
+              <div><b>{pick(lang, m.nameEn, m.nameMy)}</b> <span className={`muted small ${lang === 'my' ? '' : 'my'}`}>{lang === 'my' ? (m.nameMy ? m.nameEn : '') : m.nameMy}</span></div>
               <div className="muted small num">
-                {m.category} · {ks(m.price)}
+                {pick(lang, m.category, m.categoryMy)} · {ks(m.price)}
+                {' · '}
                 {typeof costs[m.id] === 'number'
-                  ? ` · cost ${ks(costs[m.id])} · ${m.price ? Math.round(((m.price - costs[m.id]) / m.price) * 100) : 0}% margin`
-                  : ' · no cost set'}
-                {m.available === false ? ' · Sold out' : ''}
+                  ? t('a_cost_line', { cost: ks(costs[m.id]), pct: m.price ? Math.round(((m.price - costs[m.id]) / m.price) * 100) : 0 })
+                  : t('a_noCost')}
+                {m.available === false ? ` · ${t('a_soldOut')}` : ''}
               </div>
             </div>
             <div className="row">
-              <button className="btn ghost sm" onClick={() => toggle(m)}>{m.available === false ? 'Back in stock' : 'Sold out'}</button>
-              <button className="btn ghost sm" onClick={() => { setEditing(m.id); setForm({ ...EMPTY, ...m, price: String(m.price), cost: typeof costs[m.id] === 'number' ? String(costs[m.id]) : '' }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Edit</button>
+              <button className="btn ghost sm" onClick={() => toggle(m)}>{m.available === false ? t('a_backInStock') : t('a_soldOut')}</button>
+              <button className="btn ghost sm" onClick={() => { setEditing(m.id); setForm({ ...EMPTY, ...m, price: String(m.price), cost: typeof costs[m.id] === 'number' ? String(costs[m.id]) : '' }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>{t('a_edit')}</button>
               {confirmDelete === m.id ? (
-                <button className="btn danger sm" onClick={() => remove(m.id)}>Confirm delete</button>
+                <button className="btn danger sm" onClick={() => remove(m.id)}>{t('a_confirmDelete')}</button>
               ) : (
-                <button className="btn danger sm" onClick={() => setConfirmDelete(m.id)}>Delete</button>
+                <button className="btn danger sm" onClick={() => setConfirmDelete(m.id)}>{t('a_delete')}</button>
               )}
             </div>
           </div>
@@ -291,6 +301,7 @@ function MenuEditor({ rid, menu, costs }) {
 
 function QrCodes({ rid, restaurant }) {
   const [codes, setCodes] = useState([]);
+  const { t } = useT();
   useEffect(() => {
     const origin = window.location.origin;
     const n = restaurant.tables || 0;
@@ -305,8 +316,8 @@ function QrCodes({ rid, restaurant }) {
   return (
     <>
       <div className="between no-print">
-        <p className="muted">Print these, cut them out and tape one to each table. Each code opens the menu for that table.</p>
-        <button className="btn" onClick={() => window.print()}>Print QR codes</button>
+        <p className="muted">{t('a_qrDesc')}</p>
+        <button className="btn" onClick={() => window.print()}>{t('a_printQr')}</button>
       </div>
       <div className="qr-grid">
         {codes.map((c) => (
@@ -316,7 +327,7 @@ function QrCodes({ rid, restaurant }) {
             <b>Table {c.table}</b>
             <span className="my" style={{ fontSize: 14 }}>ဖုန်းဖြင့် စကင်ဖတ်ပြီး မှာယူပါ</span>
             <span style={{ fontSize: 12, opacity: 0.7 }}>Scan to see the menu and order</span>
-            <a className="no-print small" href={c.url} target="_blank" rel="noreferrer">Open link</a>
+            <a className="no-print small" href={c.url} target="_blank" rel="noreferrer">{t('a_openLink')}</a>
           </div>
         ))}
       </div>
@@ -332,6 +343,7 @@ function Settings({ rid, restaurant, isOwner }) {
     paymentNote: restaurant.paymentNote || '',
   });
   const [msg, setMsg] = useState('');
+  const { t } = useT();
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
 
   async function save(e) {
@@ -344,26 +356,26 @@ function Settings({ rid, restaurant, isOwner }) {
         tables: Math.max(1, Math.min(200, parseInt(f.tables, 10) || 1)),
         paymentNote: f.paymentNote.trim(),
       });
-      setMsg('Saved.');
+      setMsg('a_saved');
     } catch {
-      setMsg("Couldn't save. Only the owner account can change settings.");
+      setMsg('a_settingsFail');
     }
   }
 
   return (
     <form className="sheet" onSubmit={save} style={{ maxWidth: 560 }}>
-      <h2 className="h2">Restaurant settings</h2>
-      {!isOwner && <div className="notice info">Only the owner account can change these.</div>}
-      <label className="field" htmlFor="s-en">Name (English)<input id="s-en" value={f.nameEn} onChange={set('nameEn')} /></label>
-      <label className="field" htmlFor="s-my">Name (Burmese)<input id="s-my" className="my" value={f.nameMy} onChange={set('nameMy')} /></label>
-      <label className="field" htmlFor="s-tables">Number of tables<input id="s-tables" type="number" min={1} max={200} value={f.tables} onChange={set('tables')} /></label>
+      <h2 className="h2">{t('a_settingsTitle')}</h2>
+      {!isOwner && <div className="notice info">{t('a_ownerOnly')}</div>}
+      <label className="field" htmlFor="s-en">{t('a_nameEn')}<input id="s-en" value={f.nameEn} onChange={set('nameEn')} /></label>
+      <label className="field" htmlFor="s-my">{t('a_nameMy')}<input id="s-my" className="my" value={f.nameMy} onChange={set('nameMy')} /></label>
+      <label className="field" htmlFor="s-tables">{t('a_tables')}<input id="s-tables" type="number" min={1} max={200} value={f.tables} onChange={set('tables')} /></label>
       <label className="field" htmlFor="s-pay">
-        Payment instructions (shown when an order is served)
+        {t('a_payNote')}
         <textarea id="s-pay" value={f.paymentNote} onChange={set('paymentNote')} />
       </label>
-      <p className="muted small">Restaurant ID: <code>{rid}</code></p>
-      {msg && <div className={`notice ${msg === 'Saved.' ? 'info' : ''}`}>{msg}</div>}
-      <button className="btn" disabled={!isOwner}>Save settings</button>
+      <p className="muted small">{t('a_ridLabel')}: <code>{rid}</code></p>
+      {msg && <div className={`notice ${msg === 'a_saved' ? 'info' : ''}`}>{t(msg)}</div>}
+      <button className="btn" disabled={!isOwner}>{t('a_saveSettings')}</button>
     </form>
   );
 }

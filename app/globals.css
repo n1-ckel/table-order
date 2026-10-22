@@ -1,17 +1,21 @@
 :root {
-  --bg: #f3f5f1; --surface: #ffffff; --sunk: #e7ece5; --line: #d3dbd1;
-  --ink: #16261f; --muted: #5b6b62; --jade: #1f6b52; --jade-soft: #d6ebe1;
-  --turmeric: #e3a41f; --turmeric-ink: #2a1d02; --chili: #b8432f; --chili-soft: #f6dfd8;
-  --f-display: "Bricolage Grotesque", "Figtree", system-ui, sans-serif;
-  --f-body: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Warm teahouse palette: stone #D9D2C7, sand #D2C3A8, taupe #C1AD9C, caramel #C49B74,
+     tan #DBB59C, blush #E6D1C3. Text and dark accents are deeper coffee tones of the same
+     family so everything stays readable. (Token names are historical: jade = main accent,
+     turmeric = button colour, chili = warnings.) */
+  --bg: #f5efe7; --surface: #fffbf6; --sunk: #ece3d8; --line: #d9d2c7;
+  --ink: #33251a; --muted: #77624f; --jade: #8a5a35; --jade-soft: #ece0cf;
+  --turmeric: #c49b74; --turmeric-ink: #2b1b0e; --chili: #a5432c; --chili-soft: #f2dcd0;
+  --f-display: "Bricolage Grotesque", "Figtree", "Noto Sans Myanmar", system-ui, sans-serif;
+  --f-body: "Figtree", "Noto Sans Myanmar", "Myanmar Text", system-ui, -apple-system, "Segoe UI", sans-serif;
   --f-my: "Noto Sans Myanmar", "Myanmar Text", "Padauk", sans-serif;
   --r: 14px;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f1714; --surface: #17221d; --sunk: #1e2b25; --line: #2c3c34;
-    --ink: #e8efe9; --muted: #9db0a5; --jade: #5fc29d; --jade-soft: #1d3a2f;
-    --turmeric: #f0b53a; --turmeric-ink: #231800; --chili: #ec7d67; --chili-soft: #3b211b;
+    --bg: #1b1511; --surface: #251d17; --sunk: #2e251e; --line: #45382d;
+    --ink: #f2e8dd; --muted: #bba894; --jade: #dbb59c; --jade-soft: #3a2c21;
+    --turmeric: #c49b74; --turmeric-ink: #241509; --chili: #e58a72; --chili-soft: #3d231b;
     color-scheme: dark;
   }
 }
@@ -218,3 +222,12 @@ select.search { cursor: pointer; }
   .receipt-wrap { max-width: 80mm; }
   .receipt { border-radius: 0; padding: 0; }
 }
+
+/* Language switch (EN | မြန်မာ) */
+.lang-switch { display: inline-flex; flex: none; gap: 2px; background: var(--sunk); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+.lang-switch button { border: 0; background: none; border-radius: 999px; padding: 5px 10px; font-weight: 700; font-size: 13px; color: var(--muted); line-height: 1.2; }
+.lang-switch button.my { font-family: var(--f-my); font-weight: 600; }
+.lang-switch button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+/* Burmese script needs more line height than Latin text. */
+html[lang="my"] body { line-height: 1.65; }
+html[lang="my"] .label { letter-spacing: 0; text-transform: none; }

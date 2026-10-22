@@ -6,18 +6,19 @@ import {
   collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc,
 } from 'firebase/firestore';
 import { fb } from '@/lib/firebase';
-import { ks, timeAgo, toMillis } from '@/lib/format';
+import { ks, toMillis } from '@/lib/format';
+import { LangSwitch, ago, pick, useT } from '@/lib/i18n';
 import StaffGate from '@/components/StaffGate';
 
 export default function KitchenPage() {
-  return <StaffGate title="Kitchen screen">{(rid) => <Kitchen rid={rid} />}</StaffGate>;
+  return <StaffGate title="t_kitchen">{(rid) => <Kitchen rid={rid} />}</StaffGate>;
 }
 
 // The kitchen only handles cooking: New → Preparing → Served. Served orders go to the
 // cashier screen (/cashier), where the table's bill is checked out.
 const NEXT = {
-  new: { to: 'preparing', label: 'Start preparing', cls: 'btn sm' },
-  preparing: { to: 'served', label: 'Mark served', cls: 'btn jade sm' },
+  new: { to: 'preparing', label: 'k_start', cls: 'btn sm' },
+  preparing: { to: 'served', label: 'k_served', cls: 'btn jade sm' },
 };
 
 function Kitchen({ rid }) {
@@ -31,6 +32,7 @@ function Kitchen({ rid }) {
   const [flash, setFlash] = useState(() => new Set());
   const [error, setError] = useState('');
   const [, tick] = useState(0);
+  const { lang, t } = useT();
   const audioRef = useRef(null);
   const soundRef = useRef(false);
   soundRef.current = sound;
@@ -68,7 +70,7 @@ function Kitchen({ rid }) {
         setOrders(snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })));
         setLoaded(true);
       },
-      () => setError("Can't load orders. Check that this account is linked to the restaurant.")
+      () => setError('k_loadFail')
     );
     return () => {
       u1();
@@ -110,7 +112,7 @@ function Kitchen({ rid }) {
       await navigator.wakeLock.request('screen');
       setAwake(true);
     } catch {
-      setError("This device won't keep the screen on automatically. Turn off auto-lock in its settings.");
+      setError('k_awakeFail');
     }
   }
 
@@ -129,7 +131,7 @@ function Kitchen({ rid }) {
         by: auth.currentUser?.email || '',
       });
     } catch {
-      setError("Couldn't update that order. Try again.");
+      setError('k_updateFail');
     }
   }
 
@@ -144,27 +146,28 @@ function Kitchen({ rid }) {
     <main className="wide">
       <header className="between">
         <div>
-          <span className="label">Kitchen screen</span>
-          <h1 className="h1">{restaurant?.nameEn || '…'}</h1>
+          <span className="label">{t('t_kitchen')}</span>
+          <h1 className="h1">{restaurant ? pick(lang, restaurant.nameEn, restaurant.nameMy) : '…'}</h1>
         </div>
         <div className="stats">
-          <span>In the kitchen <b className="num">{inKitchen}</b></span>
-          <button className="btn ghost sm" onClick={toggleSound}>{sound ? 'Sound on' : 'Turn on sound'}</button>
-          {!awake && <button className="btn ghost sm" onClick={keepAwake}>Keep screen on</button>}
-          <button className="btn ghost sm" onClick={() => signOut(fb().auth)}>Log out</button>
+          <LangSwitch />
+          <span>{t('k_inKitchen')} <b className="num">{inKitchen}</b></span>
+          <button className="btn ghost sm" onClick={toggleSound}>{sound ? t('k_soundOn') : t('k_soundOff')}</button>
+          {!awake && <button className="btn ghost sm" onClick={keepAwake}>{t('k_awake')}</button>}
+          <button className="btn ghost sm" onClick={() => signOut(fb().auth)}>{t('logOut')}</button>
         </div>
       </header>
 
       {offline && loaded && (
-        <div className="notice">No internet. Showing the last orders received; new orders will appear when the connection is back.</div>
+        <div className="notice">{t('k_offline')}</div>
       )}
-      {error && <div className="notice">{error}</div>}
-      {!loaded && !error && <div className="notice info">Loading orders…</div>}
+      {error && <div className="notice">{t(error)}</div>}
+      {!loaded && !error && <div className="notice info">{t('k_loading')}</div>}
 
       <div className="lanes">
         {[
-          ['new', 'New', 'No new orders.'],
-          ['preparing', 'Preparing', 'Nothing being prepared.'],
+          ['new', t('st_new'), t('k_noNew')],
+          ['preparing', t('st_preparing'), t('k_noPrep')],
         ].map(([key, title, empty]) => {
           const list = lane(key);
           return (
@@ -177,29 +180,30 @@ function Kitchen({ rid }) {
               {list.map((o) => (
                 <article key={o.id} className={`ticket ${o.status} ${flash.has(o.id) ? 'flash' : ''}`}>
                   <div className="t-top">
-                    <b>Table {o.table}</b>
-                    <span className="muted small">{timeAgo(o.createdAt)}</span>
+                    <b>{t('table')} {o.table}</b>
+                    <span className="muted small">{ago(o.createdAt, t)}</span>
                   </div>
                   <div className="t-items">
                     {o.items.map((i) => (
                       <div key={i.id}>
                         <span className="qx num">{i.qty}×</span>
                         <span>
-                          {i.nameEn} <span className="my muted small">{i.nameMy}</span>
+                          {pick(lang, i.nameEn, i.nameMy)}{' '}
+                          {i.nameMy && <span className={`muted small ${lang === 'my' ? '' : 'my'}`}>{lang === 'my' ? i.nameEn : i.nameMy}</span>}
                         </span>
                       </div>
                     ))}
                   </div>
                   {o.note && <div className="t-note">{o.note}</div>}
-                  {priceMismatch(o) && <span className="chip">Prices differ from menu · check total</span>}
+                  {priceMismatch(o) && <span className="chip">{t('k_priceDiff')}</span>}
                   <div className="between">
                     <b className="num">{ks(o.total)}</b>
                     <div className="row">
                       {o.status === 'new' && (
-                        <button className="btn danger sm" onClick={() => setStatus(o.id, 'cancelled')}>Cancel</button>
+                        <button className="btn danger sm" onClick={() => setStatus(o.id, 'cancelled')}>{t('cancel')}</button>
                       )}
                       <button className={NEXT[o.status].cls} onClick={() => setStatus(o.id, NEXT[o.status].to)}>
-                        {NEXT[o.status].label}
+                        {t(NEXT[o.status].label)}
                       </button>
                     </div>
                   </div>

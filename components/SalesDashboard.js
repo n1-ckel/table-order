@@ -6,6 +6,7 @@ import { fb } from '@/lib/firebase';
 import { ks, toMillis } from '@/lib/format';
 import { receiptNo } from '@/lib/bill';
 import Receipt from '@/components/Receipt';
+import { locale, pick, useT } from '@/lib/i18n';
 
 // Sales & profit, built from checkout receipts. Profit = price − cost for every dish whose
 // cost is known (saved on the receipt at checkout, or the current cost in the menu).
@@ -53,6 +54,24 @@ function bounds(period) {
   }
 }
 
+// The period's heading in the chosen language.
+function periodLabel(period, lang, t) {
+  const L = locale(lang);
+  switch (period.kind) {
+    case 'today': return t('d_today');
+    case '7d': return t('d_7d');
+    case '30d': return t('d_30d');
+    case 'day': {
+      const [y, m, d] = period.value.split('-').map(Number);
+      return new Date(y, m - 1, d).toLocaleDateString(L, { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+    default: {
+      const [y, m] = (period.value || isoMonth(new Date())).split('-').map(Number);
+      return new Date(y, m - 1, 1).toLocaleDateString(L, { month: 'long', year: 'numeric' });
+    }
+  }
+}
+
 // Excel opens UTF-8 CSV correctly (Burmese included) when the file starts with a BOM.
 function downloadCsv(name, rows) {
   const cell = (v) => {
@@ -80,8 +99,10 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
   const [open, setOpen] = useState(null);
   const [search, setSearch] = useState('');
   const [shown, setShown] = useState(50);
+  const { lang, t } = useT();
 
   const b = useMemo(() => bounds(period), [period]);
+  const label = periodLabel(period, lang, t);
 
   useEffect(() => {
     setReceipts(null);
@@ -97,7 +118,7 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
     const u1 = onSnapshot(
       query(collection(db, 'restaurants', rid, 'receipts'), ...range('createdAt'), limit(5000)),
       (s) => setReceipts(s.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }))),
-      () => setError("Couldn't load sales. Check your connection and that this account is staff.")
+      () => setError('d_loadFail')
     );
     // Orders changed in the period; the cancelled ones form the cancellation log.
     const u2 = onSnapshot(
@@ -163,7 +184,7 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
       while (d < last) {
         buckets.push({
           key: dayKey(d),
-          label: d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
+          label: d.toLocaleDateString(locale(lang), { day: 'numeric', month: 'short' }),
           short: String(d.getDate()),
           value: 0,
         });
@@ -191,11 +212,12 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
       ].sort((a, c) => c.qty - a.qty || c.sales - a.sales),
       buckets,
     };
-  }, [receipts, costs, b, menu]);
+  }, [receipts, costs, b, menu, lang]);
 
   // Best sellers category filter: categories in menu order; a dish no longer on the menu
   // counts as "Other". Ranks restart at #1 within the chosen category.
   const [bestCat, setBestCat] = useState('');
+  const catMy = useMemo(() => Object.fromEntries(menu.map((m) => [m.category || 'Menu', m.categoryMy || ''])), [menu]);
   const catOf = useMemo(() => Object.fromEntries(menu.map((m) => [m.id, m.category || 'Menu'])), [menu]);
   const categories = useMemo(() => {
     const list = [];
@@ -220,7 +242,7 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
   }, [receipts, search]);
 
   const when = (ts, withDate = !b.hourly) =>
-    new Date(toMillis(ts)).toLocaleString('en-GB', withDate
+    new Date(toMillis(ts)).toLocaleString(locale(lang), withDate
       ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
       : { hour: '2-digit', minute: '2-digit' });
 
@@ -266,14 +288,14 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
       <div className="dash no-print">
         <div className="period-bar">
           <div className="seg" role="group" aria-label="Quick periods">
-            {[['today', 'Today'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days']].map(([k, l]) => (
+            {[['today', 'd_today'], ['7d', 'd_7d'], ['30d', 'd_30d']].map(([k, l]) => (
               <button key={k} aria-pressed={period.kind === k} onClick={() => setPeriod({ kind: k })}>
-                {l}
+                {t(l)}
               </button>
             ))}
           </div>
           <label className="pick" htmlFor="pick-day">
-            <span className={period.kind === 'day' ? 'on' : ''}>Day</span>
+            <span className={period.kind === 'day' ? 'on' : ''}>{t('d_day')}</span>
             <input
               id="pick-day"
               type="date"
@@ -284,7 +306,7 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
             />
           </label>
           <label className="pick" htmlFor="pick-month">
-            <span className={period.kind === 'month' ? 'on' : ''}>Month</span>
+            <span className={period.kind === 'month' ? 'on' : ''}>{t('d_month')}</span>
             <input
               id="pick-month"
               type="month"
@@ -297,46 +319,46 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
         </div>
 
         <div className="between">
-          <h2 className="h2">{b.label}</h2>
+          <h2 className="h2">{label}</h2>
           <div className="row">
-            <span className="muted small">Download for Excel:</span>
-            <button className="btn ghost sm" onClick={exportReceipts} disabled={!receipts?.length}>Receipts</button>
-            <button className="btn ghost sm" onClick={exportItems} disabled={!receipts?.length}>Sold dishes</button>
-            <button className="btn ghost sm" onClick={exportCancelled} disabled={!cancelled?.length}>Cancelled orders</button>
+            <span className="muted small">{t('d_download')}</span>
+            <button className="btn ghost sm" onClick={exportReceipts} disabled={!receipts?.length}>{t('d_dlReceipts')}</button>
+            <button className="btn ghost sm" onClick={exportItems} disabled={!receipts?.length}>{t('d_dlDishes')}</button>
+            <button className="btn ghost sm" onClick={exportCancelled} disabled={!cancelled?.length}>{t('d_dlCancelled')}</button>
           </div>
         </div>
 
-        {error && <div className="notice">{error}</div>}
-        {!stats && !error && <div className="notice info">Loading sales…</div>}
+        {error && <div className="notice">{t(error)}</div>}
+        {!stats && !error && <div className="notice info">{t('d_loading')}</div>}
 
         {stats && (
           <>
             <div className="kpis">
               <div className="kpi">
-                <span className="label">Sales</span>
+                <span className="label">{t('d_sales')}</span>
                 <b className="num">{ks(stats.sales)}</b>
-                <span className="muted small">{b.label}</span>
+                <span className="muted small">{label}</span>
               </div>
               <div className="kpi">
-                <span className="label">Bills paid</span>
+                <span className="label">{t('d_bills')}</span>
                 <b className="num">{stats.count}</b>
-                <span className="muted small">avg {ks(Math.round(stats.avg))}</span>
+                <span className="muted small">{t('d_avg', { amount: ks(Math.round(stats.avg)) })}</span>
               </div>
               <div className="kpi">
-                <span className="label">Cancelled</span>
+                <span className="label">{t('d_cancelled')}</span>
                 <b className="num">{cancelled ? cancelled.length : '…'}</b>
-                <span className="muted small">{cancelled ? `worth ${ks(cancelledValue)}` : 'loading'}</span>
+                <span className="muted small">{cancelled ? t('d_worth', { amount: ks(cancelledValue) }) : '…'}</span>
               </div>
             </div>
 
 
             <section className="sheet">
               <div className="between">
-                <h2 className="h2">{b.hourly ? 'Sales by hour' : 'Sales by day'}</h2>
-                <span className="muted small num">Highest: {ks(stats.sales ? max : 0)}</span>
+                <h2 className="h2">{b.hourly ? t('d_byHour') : t('d_byDay')}</h2>
+                <span className="muted small num">{t('d_highest', { amount: ks(stats.sales ? max : 0) })}</span>
               </div>
               {stats.count === 0 ? (
-                <p className="muted">No checkouts in this period.</p>
+                <p className="muted">{t('d_noCheckouts')}</p>
               ) : (
                 <div className="bars-wrap">
                   <div className="bars" style={{ '--n': stats.buckets.length }}>
@@ -356,7 +378,7 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
             <div className="grid2" style={{ alignItems: 'start' }}>
               <section className="sheet">
                 <div className="between">
-                  <h2 className="h2">Best sellers</h2>
+                  <h2 className="h2">{t('d_best')}</h2>
                   {categories.length > 1 && (
                     <select
                       id="best-category"
@@ -365,39 +387,40 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
                       value={bestCat}
                       onChange={(e) => setBestCat(e.target.value)}
                     >
-                      <option value="">All categories</option>
+                      <option value="">{t('d_allCats')}</option>
                       {categories.map((c) => (
                         <option key={c} value={c}>
-                          {c}
+                          {c === 'Other' ? t('d_other') : pick(lang, c, catMy[c])}
                         </option>
                       ))}
                     </select>
                   )}
                 </div>
                 {stats.count === 0 ? (
-                  <p className="muted">Nothing sold in this period.</p>
+                  <p className="muted">{t('d_noneSold')}</p>
                 ) : (
                   <div className="tbl-wrap scroll-box">
                     <table className="tbl">
                       <thead>
                         <tr>
                           <th className="r">#</th>
-                          <th>Dish</th>
-                          <th className="r">Sold</th>
-                          <th className="r">Sales</th>
+                          <th>{t('d_dish')}</th>
+                          <th className="r">{t('d_sold')}</th>
+                          <th className="r">{t('d_sales')}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {ranking.length === 0 && (
                           <tr>
-                            <td colSpan={4} className="muted">No dishes in this category.</td>
+                            <td colSpan={4} className="muted">{t('d_noneInCat')}</td>
                           </tr>
                         )}
                         {ranking.map((it, i) => (
                           <tr key={it.id} className={it.qty ? '' : 'unsold'}>
                             <td className="r num muted">{i + 1}</td>
                             <td>
-                              {it.nameEn} <span className="my muted small">{it.nameMy}</span>
+                              {pick(lang, it.nameEn, it.nameMy)}{' '}
+                              {it.nameMy && <span className={`muted small ${lang === 'my' ? '' : 'my'}`}>{lang === 'my' ? it.nameEn : it.nameMy}</span>}
                             </td>
                             <td className="r num">{it.qty}</td>
                             <td className="r num">{ks(it.sales)}</td>
@@ -411,12 +434,12 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
 
               <section className="sheet">
                 <div className="between">
-                  <h2 className="h2">Receipts ({receipts.length})</h2>
+                  <h2 className="h2">{t('d_receipts', { n: receipts.length })}</h2>
                   <input
                     id="receipt-search"
                     className="search"
                     type="search"
-                    placeholder="Receipt no. or table"
+                    placeholder={t('d_search')}
                     value={search}
                     onChange={(e) => {
                       setSearch(e.target.value);
@@ -425,7 +448,7 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
                   />
                 </div>
                 {filtered.length === 0 ? (
-                  <p className="muted">{receipts.length ? 'No receipts match.' : 'No receipts in this period.'}</p>
+                  <p className="muted">{receipts.length ? t('d_noMatch') : t('d_noReceipts')}</p>
                 ) : (
                   <div
                     className="receipt-list scroll-box"
@@ -445,32 +468,32 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
                       >
                         <span className="num">{receiptNo(r)}</span>
                         <span className="muted small">
-                          Table {r.table} · {when(r.createdAt)}
+                          {t('table')} {r.table} · {when(r.createdAt)}
                         </span>
                         <b className="num">{ks(r.total)}</b>
                       </button>
                     ))}
-                    {filtered.length > shown && <p className="muted small" style={{ padding: '10px 4px' }}>Loading more…</p>}
+                    {filtered.length > shown && <p className="muted small" style={{ padding: '10px 4px' }}>{t('d_loadingMore')}</p>}
                   </div>
                 )}
               </section>
             </div>
 
             <section className="sheet">
-              <h2 className="h2">Cancelled orders ({cancelled ? cancelled.length : '…'})</h2>
+              <h2 className="h2">{t('d_cancelledTitle', { n: cancelled ? cancelled.length : '…' })}</h2>
               {!cancelled ? (
-                <p className="muted">Loading…</p>
+                <p className="muted">{t('loading')}</p>
               ) : cancelled.length === 0 ? (
-                <p className="muted">No cancelled orders in this period.</p>
+                <p className="muted">{t('d_noCancelled')}</p>
               ) : (
                 <div className="tbl-wrap scroll-box">
                   <table className="tbl">
                     <thead>
                       <tr>
-                        <th>Cancelled</th>
-                        <th>Table</th>
-                        <th>Dishes</th>
-                        <th className="r">Value</th>
+                        <th>{t('d_colCancelled')}</th>
+                        <th>{t('table')}</th>
+                        <th>{t('d_colDishes')}</th>
+                        <th className="r">{t('d_colValue')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -478,7 +501,7 @@ export default function SalesDashboard({ rid, costs, menu = [] }) {
                         <tr key={o.id}>
                           <td className="num" style={{ whiteSpace: 'nowrap' }}>{when(o.updatedAt)}</td>
                           <td className="num">{o.table}</td>
-                          <td>{(o.items || []).map((i) => `${i.qty}× ${i.nameEn}`).join(', ')}</td>
+                          <td>{(o.items || []).map((i) => `${i.qty}× ${pick(lang, i.nameEn, i.nameMy)}`).join(', ')}</td>
                           <td className="r num">{ks(o.total)}</td>                        </tr>
                       ))}
                     </tbody>

@@ -6,16 +6,17 @@ import {
   collection, doc, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp,
 } from 'firebase/firestore';
 import { fb } from '@/lib/firebase';
-import { ks, timeAgo, toMillis } from '@/lib/format';
+import { ks, toMillis } from '@/lib/format';
+import { LangSwitch, ago, pick, useT } from '@/lib/i18n';
 import { OPEN_STATUSES, billLines, billTotal } from '@/lib/bill';
 import StaffGate from '@/components/StaffGate';
 import Receipt from '@/components/Receipt';
 
 export default function CashierPage() {
-  return <StaffGate title="Cashier">{(rid) => <Cashier rid={rid} />}</StaffGate>;
+  return <StaffGate title="t_cashier">{(rid) => <Cashier rid={rid} />}</StaffGate>;
 }
 
-const STATUS_LABEL = { new: 'New', preparing: 'Preparing', served: 'Served' };
+const STATUS_LABEL = { new: 'st_new', preparing: 'st_preparing', served: 'st_served' };
 
 function Cashier({ rid }) {
   const [restaurant, setRestaurant] = useState(null);
@@ -29,6 +30,7 @@ function Cashier({ rid }) {
   const [receipt, setReceipt] = useState(null);
   const [costs, setCosts] = useState({});
   const [, tick] = useState(0);
+  const { lang, t } = useT();
 
   useEffect(() => {
     const t = setInterval(() => tick((x) => x + 1), 30000);
@@ -47,7 +49,7 @@ function Cashier({ rid }) {
         setOrders(snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })));
         setLoaded(true);
       },
-      () => setError("Can't load orders. Check that this account is linked to the restaurant.")
+      () => setError('k_loadFail')
     );
     // Dish costs (staff only), saved onto the receipt so the Sales tab's profit stays
     // correct even if costs change later.
@@ -117,8 +119,8 @@ function Cashier({ rid }) {
     } catch (e) {
       setError(
         e?.message === 'changed'
-          ? 'This bill changed while checking out (an order was added, cancelled or already paid). Check the bill and try again.'
-          : "Couldn't check out this table. Check the connection and try again."
+          ? 'x_changed'
+          : 'x_fail'
       );
     }
     setBusy(false);
@@ -133,27 +135,28 @@ function Cashier({ rid }) {
       <main className="wide no-print">
         <header className="between">
           <div>
-            <span className="label">Cashier</span>
-            <h1 className="h1">{restaurant?.nameEn || '…'}</h1>
+            <span className="label">{t('t_cashier')}</span>
+            <h1 className="h1">{restaurant ? pick(lang, restaurant.nameEn, restaurant.nameMy) : '…'}</h1>
           </div>
           <div className="stats">
-            <span>Open tables <b className="num">{openTables}</b></span>
-            <span>Ready to check out <b className="num">{readyTables}</b></span>
-            <button className="btn ghost sm" onClick={() => signOut(fb().auth)}>Log out</button>
+            <LangSwitch />
+            <span>{t('x_openTables')} <b className="num">{openTables}</b></span>
+            <span>{t('x_ready')} <b className="num">{readyTables}</b></span>
+            <button className="btn ghost sm" onClick={() => signOut(fb().auth)}>{t('logOut')}</button>
           </div>
         </header>
 
         {offline && loaded && (
-          <div className="notice">No internet. Showing the last bills received; checkout needs a connection.</div>
+          <div className="notice">{t('x_offline')}</div>
         )}
-        {error && <div className="notice">{error}</div>}
-        {!loaded && !error && <div className="notice info">Loading bills…</div>}
+        {error && <div className="notice">{t(error)}</div>}
+        {!loaded && !error && <div className="notice info">{t('x_loading')}</div>}
 
         <div className="tables-view">
           <div className="table-grid">
             {Array.from({ length: tableCount }, (_, i) => i + 1).map((n) => {
               const list = bills[n];
-              const t = list ? billTotal(billLines(list)) : 0;
+              const amt = list ? billTotal(billLines(list)) : 0;
               const waiting = list ? list.filter((o) => o.status !== 'served').length : 0;
               return (
                 <button
@@ -167,18 +170,19 @@ function Cashier({ rid }) {
                   }}
                   disabled={!list}
                 >
-                  <span className="label">Table</span>
+                  <span className="label">{t('table')}</span>
                   <b className="num">{n}</b>
                   {list ? (
                     <>
-                      <span className="num">{ks(t)}</span>
+                      <span className="num">{ks(amt)}</span>
                       <span className="small muted">
-                        {list.length} order{list.length > 1 ? 's' : ''}
-                        {waiting ? ` · ${waiting} in kitchen` : ' · all served'}
+                        {list.length > 1 ? t('x_orders', { n: list.length }) : t('x_order1')}
+                        {' · '}
+                        {waiting ? t('x_inKitchen', { n: waiting }) : t('x_allServed')}
                       </span>
                     </>
                   ) : (
-                    <span className="small muted">Free</span>
+                    <span className="small muted">{t('x_free')}</span>
                   )}
                 </button>
               );
@@ -189,51 +193,51 @@ function Cashier({ rid }) {
             {selected === null || !bill.length ? (
               <p className="muted">
                 {openTables
-                  ? 'Pick a table to see its bill and check it out.'
-                  : 'No open bills. A table gets a bill as soon as it sends its first order.'}
+                  ? t('x_pick')
+                  : t('x_noBills')}
               </p>
             ) : (
               <>
                 <div className="between">
-                  <h2 className="h2">Table {selected} bill</h2>
+                  <h2 className="h2">{t('x_billTitle', { n: selected })}</h2>
                   <span className="muted small">
-                    {bill.length} order{bill.length > 1 ? 's' : ''} · since {timeAgo(bill[0].createdAt)}
+                    {bill.length > 1 ? t('x_orders', { n: bill.length }) : t('x_order1')} · {t('x_since', { t: ago(bill[0].createdAt, t) })}
                   </span>
                 </div>
                 {lines.map((l) => (
                   <div key={`${l.id}@${l.price}`} className="line">
                     <span className="qx num">{l.qty}×</span>
                     <span>
-                      {l.nameEn} <span className="my muted small">{l.nameMy}</span>
+                      {pick(lang, l.nameEn, l.nameMy)}{' '}
+                      {l.nameMy && <span className={`muted small ${lang === 'my' ? '' : 'my'}`}>{lang === 'my' ? l.nameEn : l.nameMy}</span>}
                       <span className="muted small num"> · {ks(l.price)}</span>
                     </span>
                     <span className="num">{ks(l.qty * l.price)}</span>
                   </div>
                 ))}
                 <div className="total">
-                  <span>Total</span>
+                  <span>{t('total')}</span>
                   <span className="num">{ks(billTotal(lines))}</span>
                 </div>
                 <div className="small muted">
                   {bill.map((o) => (
                     <div key={o.id}>
-                      Order {timeAgo(o.createdAt)} · {STATUS_LABEL[o.status]} · <span className="num">{ks(o.total)}</span>
+                      {t('x_orderLine', { t: ago(o.createdAt, t) })} · {t(STATUS_LABEL[o.status])} · <span className="num">{ks(o.total)}</span>
                     </div>
                   ))}
                 </div>
                 {unserved > 0 && (
                   <div className="notice">
-                    {unserved} order{unserved > 1 ? 's are' : ' is'} still in the kitchen. Checking out now includes{' '}
-                    {unserved > 1 ? 'them' : 'it'} on the receipt.
+                    {t('x_unserved', { n: unserved })}
                   </div>
                 )}
                 {!confirming ? (
-                  <button className="btn" onClick={() => setConfirming(true)}>Check out</button>
+                  <button className="btn" onClick={() => setConfirming(true)}>{t('x_checkout')}</button>
                 ) : (
                   <div className="row">
-                    <button className="btn ghost grow" onClick={() => setConfirming(false)} disabled={busy}>Back</button>
+                    <button className="btn ghost grow" onClick={() => setConfirming(false)} disabled={busy}>{t('back')}</button>
                     <button className="btn jade grow" onClick={() => checkout(selected)} disabled={busy}>
-                      {busy ? 'Checking out…' : `Confirm · paid ${ks(billTotal(lines))}`}
+                      {busy ? t('x_checkingOut') : t('x_confirm', { amount: ks(billTotal(lines)) })}
                     </button>
                   </div>
                 )}

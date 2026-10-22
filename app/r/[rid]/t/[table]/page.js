@@ -3,20 +3,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { fb, isConfigured } from '@/lib/firebase';
-import { ks, timeAgo, toMillis } from '@/lib/format';
+import { ks, toMillis } from '@/lib/format';
+import { LangSwitch, ago, pick, useT } from '@/lib/i18n';
 import { OPEN_STATUSES, billLines, billTotal } from '@/lib/bill';
 import NotConfigured from '@/components/NotConfigured';
 
 const STATUS = {
-  new: { label: 'Sent to kitchen', step: 1 },
-  preparing: { label: 'Being prepared', step: 2 },
-  served: { label: 'Served', step: 3 },
+  new: { label: 'c_stNew', step: 1 },
+  preparing: { label: 'c_stPreparing', step: 2 },
+  served: { label: 'c_stServed', step: 3 },
 };
 
 export default function TablePage({ params }) {
   const rid = decodeURIComponent(params.rid);
   const table = Number.parseInt(params.table, 10);
   const storeKey = `orders:${rid}:${table}`;
+  const { lang, t } = useT();
 
   const [restaurant, setRestaurant] = useState(undefined); // undefined = loading, null = not found
   const [menu, setMenu] = useState([]);
@@ -283,19 +285,19 @@ export default function TablePage({ params }) {
     window.scrollTo(0, 0);
     // Not awaited: if the internet is down, Firestore queues the order and sends it when back online.
     setDoc(ref, data).catch(() => {
-      setError("Your order didn't reach the kitchen. Please try again or tell a staff member.");
+      setError('c_sendFail');
     });
   }
 
   if (!isConfigured) return <NotConfigured />;
-  if (restaurant === undefined) return <main className="wrap center"><p className="muted">Loading menu…</p></main>;
+  if (restaurant === undefined) return <main className="wrap center"><p className="muted">{t('c_loadingMenu')}</p></main>;
   if (restaurant === 'offline') {
     return (
       <main className="wrap center">
         <div className="sheet">
-          <h1 className="h2">Waiting for internet…</h1>
-          <p className="my">အင်တာနက် ချိတ်ဆက်မှုကို စောင့်နေပါသည်…</p>
-          <p className="muted">The menu will appear as soon as your phone is connected. You can also order with a staff member.</p>
+          <LangSwitch />
+          <h1 className="h2">{t('c_waitNet')}</h1>
+          <p className="muted">{t('c_waitNetDesc')}</p>
         </div>
       </main>
     );
@@ -304,9 +306,9 @@ export default function TablePage({ params }) {
     return (
       <main className="wrap center">
         <div className="sheet">
-          <h1 className="h2">This QR code doesn&apos;t work</h1>
-          <p className="my">ဤ QR ကုဒ် အသုံးမပြုနိုင်ပါ။ ဝန်ထမ်းကို မေးမြန်းပါ။</p>
-          <p className="muted">Please ask a staff member to take your order.</p>
+          <LangSwitch />
+          <h1 className="h2">{t('c_badQr')}</h1>
+          <p className="muted">{t('c_badQrDesc')}</p>
         </div>
       </main>
     );
@@ -315,10 +317,7 @@ export default function TablePage({ params }) {
   // One cancellation notice at most, however many orders were cancelled.
   const cancelNotice = cancelVisible && (
     <div className="notice breathe" role="status">
-      One of your orders was cancelled by the restaurant. Please ask a staff member.
-      <span className="my" style={{ display: 'block', marginTop: 4 }}>
-        သင်၏ မှာယူမှုတစ်ခုကို ဆိုင်မှ ပယ်ဖျက်လိုက်ပါသည်။ ဝန်ထမ်းကို မေးမြန်းပါ။
-      </span>
+      {t('c_cancelled')}
     </div>
   );
 
@@ -327,14 +326,14 @@ export default function TablePage({ params }) {
     return (
       <section key={o.id} className="sheet">
         <div className="t-top">
-          <b>{o.pending ? 'Sending… (waiting for internet)' : st.label}</b>
-          <span className="muted small">{timeAgo(o.createdAt)}</span>
+          <b>{o.pending ? t('c_sending') : t(st.label)}</b>
+          <span className="muted small">{ago(o.createdAt, t)}</span>
         </div>
         <div className="steps">
-          {['Sent', 'Preparing', 'Served'].map((s, i) => (
+          {['c_stepSent', 'c_stepPreparing', 'c_stepServed'].map((s, i) => (
             <div key={s} className={`step ${st.step > i ? 'on' : ''} ${st.step === i + 1 && o.status !== 'served' ? 'current' : ''}`}>
               <i />
-              {s}
+              {t(s)}
             </div>
           ))}
         </div>
@@ -342,12 +341,12 @@ export default function TablePage({ params }) {
           {o.items.map((i) => (
             <div key={i.id}>
               <span className="qx num">{i.qty}×</span>
-              <span>{i.nameEn}</span>
+              <span>{pick(lang, i.nameEn, i.nameMy)}</span>
             </div>
           ))}
         </div>
         <div className="total">
-          <span>Order total</span>
+          <span>{t('c_orderTotal')}</span>
           <span className="num">{ks(o.total)}</span>
         </div>
       </section>
@@ -360,32 +359,35 @@ export default function TablePage({ params }) {
       <>
         <main className="wrap">
           <header className="review-head">
-            <button className="btn ghost sm" onClick={closeReview}>← Back to menu</button>
+            <button className="btn ghost sm" onClick={closeReview}>{t('c_backToMenu')}</button>
+            <div className="head-right">
+            <LangSwitch />
             <div className="table-pill">
-              <small>Table</small>
+              <small>{t('table')}</small>
               <b className="num">{table}</b>
+            </div>
             </div>
           </header>
           <div>
-            <h1 className="h1">Your order</h1>
+            <h1 className="h1">{t('c_yourOrder')}</h1>
             <p className="muted">
-              {restaurant.nameEn} · Table {table}
+              {pick(lang, restaurant.nameEn, restaurant.nameMy)} · {t('table')} {table}
             </p>
           </div>
 
           {cancelNotice}
-          {error && <div className="notice">{error}</div>}
+          {error && <div className="notice">{t(error)}</div>}
 
           {cartLines.length > 0 && (
           <>
-          <h2 className="h2">Not sent yet</h2>
+          <h2 className="h2">{t('c_notSent')}</h2>
           <section className="sheet">
             {cartLines.map((l) => (
               <div key={l.id} className="item">
                 <div className="item-txt">
                   {l.nameMy && <span className="item-my">{l.nameMy}</span>}
                   <span className="item-en">{l.nameEn}</span>
-                  <span className="desc num">{ks(l.price)} each</span>
+                  <span className="desc num">{t('c_each', { price: ks(l.price) })}</span>
                   <span className="num" style={{ fontWeight: 700 }}>{ks(l.qty * l.price)}</span>
                 </div>
                 <div className="stepper">
@@ -396,44 +398,44 @@ export default function TablePage({ params }) {
               </div>
             ))}
             <div className="total">
-              <span>Total</span>
+              <span>{t('total')}</span>
               <span className="num">{ks(total)}</span>
             </div>
           </section>
 
           <label className="field" htmlFor="note">
-            Note for the kitchen
-            <textarea id="note" maxLength={200} placeholder="Less spicy, no coriander…" value={note} onChange={(e) => setNote(e.target.value)} />
+            {t('c_note')}
+            <textarea id="note" maxLength={200} placeholder={t('c_notePh')} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
           </>
           )}
 
           {activeOrders.length > 0 && (
             <>
-              <h2 className="h2">Order status</h2>
+              <h2 className="h2">{t('c_orderStatus')}</h2>
               {activeOrders.map(statusCard)}
 
               <h2 className="h2">
-                Table bill <span className="my muted small" style={{ fontWeight: 400 }}>ငွေတောင်းခံလွှာ</span>
+                {t('c_bill')}
               </h2>
               <section className="sheet">
                 {bill.map((l) => (
                   <div key={`${l.id}@${l.price}`} className="line">
                     <span className="qx num">{l.qty}×</span>
                     <span>
-                      {l.nameEn} <span className="my desc">{l.nameMy}</span>
+                      {pick(lang, l.nameEn, l.nameMy)}
                     </span>
                     <span className="num">{ks(l.qty * l.price)}</span>
                   </div>
                 ))}
                 <div className="total">
-                  <span>Total to pay</span>
+                  <span>{t('c_toPay')}</span>
                   <span className="num">{ks(billTotal(bill))}</span>
                 </div>
                 <div className="pay">
-                  <b>When you&apos;re finished</b>
+                  <b>{t('c_finished')}</b>
                   <p className="desc">
-                    Ask a staff member to check out Table {table}. {restaurant.paymentNote || 'Please pay at the counter.'}
+                    {t('c_checkoutAsk', { n: table })} {restaurant.paymentNote || t('c_payDefault')}
                   </p>
                 </div>
               </section>
@@ -445,10 +447,10 @@ export default function TablePage({ params }) {
           <div className="cartbar">
             <div>
               <div>
-                <div className="desc">{count} item{count > 1 ? 's' : ''}</div>
+                <div className="desc">{count > 1 ? t('c_items', { n: count }) : t('c_item')}</div>
                 <b className="num" style={{ fontSize: 18 }}>{ks(total)}</b>
               </div>
-              <button className="btn" onClick={send}>Send order</button>
+              <button className="btn" onClick={send}>{t('c_send')}</button>
             </div>
           </div>
         )}
@@ -462,40 +464,42 @@ export default function TablePage({ params }) {
       <main className="wrap">
         <header className="shop">
           <div>
-            <h1 className="h1">{restaurant.nameEn}</h1>
-            {restaurant.nameMy && <div className="my muted">{restaurant.nameMy}</div>}
+            <h1 className="h1">{pick(lang, restaurant.nameEn, restaurant.nameMy)}</h1>
+            {restaurant.nameMy && <div className="my muted">{lang === 'my' ? restaurant.nameEn : restaurant.nameMy}</div>}
           </div>
           <div className="head-right">
+            <LangSwitch />
             {activeOrders.length > 0 && (
               <button className="btn jade sm" onClick={openReview}>
-                Order status
+                {t('c_orderStatus')}
               </button>
             )}
             <div className="table-pill">
-              <small>Table</small>
+              <small>{t('table')}</small>
               <b className="num">{table}</b>
             </div>
           </div>
         </header>
 
         {cancelNotice}
-        {error && <div className="notice">{error}</div>}
+        {error && <div className="notice">{t(error)}</div>}
 
         {items.length === 0 ? (
-          <p className="muted">The menu isn&apos;t available right now. Please ask a staff member.</p>
+          <p className="muted">{t('c_menuEmpty')}</p>
         ) : (
           <>
-            <nav className="cats" aria-label="Menu sections" ref={navRef}>
+            <nav className="cats" aria-label={t('c_menuSections')} ref={navRef}>
               {cats.map((c, i) => (
                 <button key={c.en} aria-pressed={c.en === activeCat} onClick={(e) => jumpTo(i, c.en, e.currentTarget)}>
-                  {c.en}
+                  {pick(lang, c.en, c.my)}
                 </button>
               ))}
             </nav>
             {cats.map((c, ci) => (
             <section key={c.en} id={`cat-${ci}`} className="menu-section" aria-labelledby={`cat-h-${ci}`}>
               <h2 id={`cat-h-${ci}`} className="h2" style={{ padding: '6px 0' }}>
-                {c.en} {c.my && <span className="my muted small" style={{ fontWeight: 400 }}>{c.my}</span>}
+                {pick(lang, c.en, c.my)}{' '}
+                {c.my && <span className={`muted small ${lang === 'my' ? '' : 'my'}`} style={{ fontWeight: 400 }}>{lang === 'my' ? c.en : c.my}</span>}
               </h2>
               {items
                 .filter((m) => (m.category || 'Menu') === c.en)
@@ -512,7 +516,7 @@ export default function TablePage({ params }) {
                       </div>
                       {out ? (
                         <div className="stepper">
-                          <button className="out-btn" disabled aria-label={`${m.nameEn} is out of stock`}>Out of stock</button>
+                          <button className="out-btn" disabled aria-label={`${m.nameEn} is out of stock`}>{t('c_outOfStock')}</button>
                         </div>
                       ) : (
                       <div className="stepper">
@@ -538,11 +542,11 @@ export default function TablePage({ params }) {
         <div className="cartbar">
           <div>
             <div>
-              <div className="desc">{count} item{count > 1 ? 's' : ''}</div>
+              <div className="desc">{count > 1 ? t('c_items', { n: count }) : t('c_item')}</div>
               <b className="num" style={{ fontSize: 18 }}>{ks(total)}</b>
             </div>
             <button className="btn" onClick={openReview}>
-              Review order
+              {t('c_review')}
             </button>
           </div>
         </div>

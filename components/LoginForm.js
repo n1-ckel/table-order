@@ -3,12 +3,13 @@
 import { useState } from 'react';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { fb } from '@/lib/firebase';
+import { LangSwitch, useT } from '@/lib/i18n';
 
 const MESSAGES = {
-  'auth/invalid-credential': 'Email or password is wrong.',
-  'auth/invalid-email': 'That email address is not valid.',
-  'auth/too-many-requests': 'Too many attempts. Wait a few minutes and try again.',
-  'auth/network-request-failed': 'No internet connection. Check the Wi-Fi and try again.',
+  'auth/invalid-credential': 's_errCred',
+  'auth/invalid-email': 's_errEmail',
+  'auth/too-many-requests': 's_errTooMany',
+  'auth/network-request-failed': 's_errNet',
 };
 
 export default function LoginForm({ title }) {
@@ -16,6 +17,7 @@ export default function LoginForm({ title }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { t } = useT();
 
   async function submit(e) {
     e.preventDefault();
@@ -24,7 +26,7 @@ export default function LoginForm({ title }) {
     try {
       await signInWithEmailAndPassword(fb().auth, email.trim(), password);
     } catch (err) {
-      setError(MESSAGES[err.code] || 'Could not log in. Try again.');
+      setError(MESSAGES[err.code] || 's_errLogin');
     }
     setBusy(false);
   }
@@ -32,21 +34,24 @@ export default function LoginForm({ title }) {
   return (
     <main className="wrap center">
       <form className="sheet" onSubmit={submit}>
-        <span className="label">Staff login</span>
-        <h1 className="h2">{title}</h1>
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+          <span className="label">{t('s_staffLogin')}</span>
+          <LangSwitch />
+        </div>
+        <h1 className="h2">{t(title)}</h1>
         <label className="field" htmlFor="email">
-          Email
+          {t('s_email')}
           <input id="email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </label>
         <label className="field" htmlFor="password">
-          Password
+          {t('s_password')}
           <input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         </label>
-        {error && <div className="notice">{error}</div>}
+        {error && <div className="notice">{t(error)}</div>}
         <button className="btn" type="submit" disabled={busy}>
-          {busy ? 'Logging in…' : 'Log in'}
+          {busy ? t('s_loggingIn') : t('s_logIn')}
         </button>
-        <p className="muted small">Accounts are created by the owner in the Firebase console.</p>
+        <p className="muted small">{t('s_accountsNote')}</p>
       </form>
     </main>
   );
