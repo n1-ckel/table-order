@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { collection, doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { fb, isConfigured } from '@/lib/firebase';
-import { ks, timeAgo } from '@/lib/format';
+import { ks, timeAgo, toMillis } from '@/lib/format';
+import { OPEN_STATUSES, billLines, billTotal } from '@/lib/bill';
 import NotConfigured from '@/components/NotConfigured';
 
 const STATUS = {
@@ -75,6 +76,28 @@ export default function TablePage({ params }) {
     );
     return () => unsubs.forEach((u) => u());
   }, [orderIds, rid]);
+
+  // The table's open bill: every order sent from this table (from any phone) since its last
+  // checkout. Checkout marks them paid, so the next customers at the table start fresh.
+  const [tableOrders, setTableOrders] = useState([]);
+  useEffect(() => {
+    if (!isConfigured || !(table >= 1)) return;
+    const { db } = fb();
+    const q = query(
+      collection(db, 'restaurants', rid, 'orders'),
+      where('table', '==', table),
+      where('status', 'in', OPEN_STATUSES)
+    );
+    return onSnapshot(
+      q,
+      { includeMetadataChanges: true },
+      (s) =>
+        setTableOrders(
+          s.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }), pending: d.metadata.hasPendingWrites }))
+        ),
+      () => {}
+    );
+  }, [rid, table]);
 
   // "Order cancelled" notices show for 90 seconds from when this phone first sees the
   // cancellation (phone time, so a wrong phone clock doesn't matter). The first-seen time is
@@ -189,8 +212,9 @@ export default function TablePage({ params }) {
       return next;
     });
 
-  // Orders from this phone that are still in progress (sent, preparing, or served and unpaid).
-  const activeOrders = orderIds.map((id) => orders[id]).filter((o) => o && STATUS[o.status]);
+  // Orders at this table that are open (sent, preparing, or served and not checked out), newest first.
+  const activeOrders = [...tableOrders].sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+  const bill = billLines([...activeOrders].reverse());
 
   // "Your order" is its own screen: the order being put together (review + send) and the
   // status of orders already sent. It gets a #order history entry, so the phone's Back
@@ -323,15 +347,9 @@ export default function TablePage({ params }) {
           ))}
         </div>
         <div className="total">
-          <span>Total</span>
+          <span>Order total</span>
           <span className="num">{ks(o.total)}</span>
         </div>
-        {o.status === 'served' && (
-          <div className="pay">
-            <b>Ready to pay</b>
-            <p className="desc">{restaurant.paymentNote || 'Please pay at the counter.'}</p>
-          </div>
-        )}
       </section>
     );
   };
@@ -394,6 +412,31 @@ export default function TablePage({ params }) {
             <>
               <h2 className="h2">Order status</h2>
               {activeOrders.map(statusCard)}
+
+              <h2 className="h2">
+                Table bill <span className="my muted small" style={{ fontWeight: 400 }}>ငွေတောင်းခံလွှာ</span>
+              </h2>
+              <section className="sheet">
+                {bill.map((l) => (
+                  <div key={`${l.id}@${l.price}`} className="line">
+                    <span className="qx num">{l.qty}×</span>
+                    <span>
+                      {l.nameEn} <span className="my desc">{l.nameMy}</span>
+                    </span>
+                    <span className="num">{ks(l.qty * l.price)}</span>
+                  </div>
+                ))}
+                <div className="total">
+                  <span>Total to pay</span>
+                  <span className="num">{ks(billTotal(bill))}</span>
+                </div>
+                <div className="pay">
+                  <b>When you&apos;re finished</b>
+                  <p className="desc">
+                    Ask a staff member to check out Table {table}. {restaurant.paymentNote || 'Please pay at the counter.'}
+                  </p>
+                </div>
+              </section>
             </>
           )}
         </main>
