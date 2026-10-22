@@ -49,6 +49,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .notice { background: var(--chili-soft); border-radius: var(--r); padding: 12px 14px; font-size: 14px; }
 .notice.info { background: var(--jade-soft); }
+/* Slow "breathing" background so the cancelled-order notice catches the eye */
+.notice.breathe { animation: breathe 3s ease-in-out infinite; }
+@keyframes breathe {
+  0%, 100% { background: var(--chili-soft); }
+  50% { background: color-mix(in srgb, var(--chili) 45%, var(--chili-soft)); }
+}
+@media (prefers-reduced-motion: reduce) { .notice.breathe { animation: none; } }
 .sheet { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
 input, textarea, select { width: 100%; border: 1.5px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); padding: 10px 12px; font: inherit; font-weight: 400; }

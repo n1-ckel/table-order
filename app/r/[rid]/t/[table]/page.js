@@ -76,6 +76,42 @@ export default function TablePage({ params }) {
     return () => unsubs.forEach((u) => u());
   }, [orderIds, rid]);
 
+  // "Order cancelled" notices show for 90 seconds from when this phone first sees the
+  // cancellation (phone time, so a wrong phone clock doesn't matter). The first-seen time is
+  // remembered, so reloading the page doesn't bring an old notice back.
+  const CANCEL_SHOW_MS = 90 * 1000;
+  const cancelSeenKey = `cancelSeen:${rid}:${table}`;
+  const [cancelSeen, setCancelSeen] = useState({});
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    try {
+      setCancelSeen(JSON.parse(localStorage.getItem(cancelSeenKey) || '{}'));
+    } catch {}
+  }, [cancelSeenKey]);
+
+  useEffect(() => {
+    const fresh = Object.values(orders).filter((o) => o && o.status === 'cancelled' && !cancelSeen[o.id]);
+    if (!fresh.length) return;
+    const next = { ...cancelSeen };
+    fresh.forEach((o) => (next[o.id] = Date.now()));
+    setCancelSeen(next);
+    setNow(Date.now());
+    try {
+      localStorage.setItem(cancelSeenKey, JSON.stringify(next));
+    } catch {}
+  }, [orders, cancelSeen, cancelSeenKey]);
+
+  const showCancel = (o) => cancelSeen[o.id] !== undefined && now - cancelSeen[o.id] < CANCEL_SHOW_MS;
+  const cancelVisible = Object.values(orders).some((o) => o && o.status === 'cancelled' && showCancel(o));
+
+  // Tick once a second only while a notice is on screen, so it disappears on time.
+  useEffect(() => {
+    if (!cancelVisible) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [cancelVisible]);
+
   // Every item is shown; sold-out ones stay on the menu, faded, and can't be added.
   const items = useMemo(() => [...menu].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)), [menu]);
   const byId = useMemo(
@@ -249,7 +285,7 @@ export default function TablePage({ params }) {
 
   const myOrders = orderIds
     .map((id) => orders[id])
-    .filter((o) => o && (STATUS[o.status] || o.status === 'cancelled'));
+    .filter((o) => o && (o.status === 'cancelled' ? showCancel(o) : STATUS[o.status]));
 
   // ---------- Order review screen ----------
   if (reviewing && cartLines.length > 0) {
@@ -333,7 +369,7 @@ export default function TablePage({ params }) {
         {myOrders.map((o) => {
           if (o.status === 'cancelled') {
             return (
-              <div key={o.id} className="notice">
+              <div key={o.id} className="notice breathe" role="status">
                 One of your orders was cancelled by the restaurant. Please ask a staff member.
               </div>
             );
