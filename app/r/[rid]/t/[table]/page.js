@@ -359,7 +359,7 @@ export default function TablePage({ params }) {
       <>
         <main className="wrap">
           <header className="review-head">
-            <button className="btn ghost sm" onClick={closeReview}>{t('c_backToMenu')}</button>
+            <button className="btn ghost sm" onClick={closeReview}>← Back to menu</button>
             <div className="head-right">
             <LangSwitch />
             <div className="table-pill">
@@ -369,9 +369,9 @@ export default function TablePage({ params }) {
             </div>
           </header>
           <div>
-            <h1 className="h1">{t('c_yourOrder')}</h1>
+            <h1 className="h1">Your order</h1>
             <p className="muted">
-              {pick(lang, restaurant.nameEn, restaurant.nameMy)} · {t('table')} {table}
+              {restaurant.nameEn} · Table {table}
             </p>
           </div>
 
