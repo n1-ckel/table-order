@@ -149,12 +149,14 @@ function Kitchen({ rid }) {
           <span className="label">{t('t_kitchen')}</span>
           <h1 className="h1">{restaurant ? restaurant.nameEn : '…'}</h1>
         </div>
+        <div className="head-stack">
+        <LangSwitch />
         <div className="stats">
-          <LangSwitch />
           <span>{t('k_inKitchen')} <b className="num">{inKitchen}</b></span>
           <button className="btn ghost sm" onClick={toggleSound}>{sound ? t('k_soundOn') : t('k_soundOff')}</button>
           {!awake && <button className="btn ghost sm" onClick={keepAwake}>{t('k_awake')}</button>}
           <button className="btn ghost sm" onClick={() => signOut(fb().auth)}>{t('logOut')}</button>
+        </div>
         </div>
       </header>
 

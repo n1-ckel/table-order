@@ -132,11 +132,13 @@ function Admin({ rid, isOwner }) {
           <span className="label">{t('t_admin')}</span>
           <h1 className="h1">{restaurant ? restaurant.nameEn : '…'}</h1>
         </div>
-        <div className="row" style={{ alignItems: 'center' }}>
+        <div className="head-stack">
           <LangSwitch />
-          <a className="btn ghost sm" href="/kitchen">{t('t_kitchen')}</a>
-          <a className="btn ghost sm" href="/cashier">{t('t_cashier')}</a>
-          <button className="btn ghost sm" onClick={() => signOut(fb().auth)}>{t('logOut')}</button>
+          <div className="row">
+            <a className="btn ghost sm" href="/kitchen">{t('t_kitchen')}</a>
+            <a className="btn ghost sm" href="/cashier">{t('t_cashier')}</a>
+            <button className="btn ghost sm" onClick={() => signOut(fb().auth)}>{t('logOut')}</button>
+          </div>
         </div>
       </header>
       <div className="tabs no-print" role="tablist">

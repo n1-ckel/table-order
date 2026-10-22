@@ -234,3 +234,8 @@ html[lang="my"] .label { letter-spacing: 0; text-transform: none; }
 .prefs { display: inline-flex; gap: 6px; align-items: center; flex: none; }
 .theme-btn { border: 1px solid var(--line); background: var(--sunk); color: var(--ink); border-radius: 999px; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; }
 .theme-btn svg { width: 16px; height: 16px; }
+
+/* Staff headers: language + theme on top, page buttons underneath, both right-aligned */
+.head-stack { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.head-stack > .row, .head-stack > .stats { justify-content: flex-end; }
+@media (max-width: 640px) { .head-stack { align-items: flex-start; } .head-stack > .row, .head-stack > .stats { justify-content: flex-start; } }

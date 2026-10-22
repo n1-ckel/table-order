@@ -138,11 +138,13 @@ function Cashier({ rid }) {
             <span className="label">{t('t_cashier')}</span>
             <h1 className="h1">{restaurant ? restaurant.nameEn : '…'}</h1>
           </div>
+          <div className="head-stack">
+          <LangSwitch />
           <div className="stats">
-            <LangSwitch />
             <span>{t('x_openTables')} <b className="num">{openTables}</b></span>
             <span>{t('x_ready')} <b className="num">{readyTables}</b></span>
             <button className="btn ghost sm" onClick={() => signOut(fb().auth)}>{t('logOut')}</button>
+          </div>
           </div>
         </header>
 
