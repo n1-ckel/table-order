@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { collection, doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import { fb, isConfigured } from '@/lib/firebase';
 import { ks, timeAgo } from '@/lib/format';
@@ -90,6 +90,47 @@ export default function TablePage({ params }) {
     return list;
   }, [available]);
   const activeCat = cat && cats.find((c) => c.en === cat) ? cat : cats[0]?.en;
+
+  // All categories are shown as one continuous list. The category bar sticks to the top,
+  // highlights the section being scrolled through, and jumps to a section when tapped.
+  const navRef = useRef(null);
+  const jumpingRef = useRef(0);
+
+  useEffect(() => {
+    if (!cats.length) return;
+    const onScroll = () => {
+      if (Date.now() < jumpingRef.current) return; // ignore while a tap-jump is animating
+      const navBottom = navRef.current ? navRef.current.getBoundingClientRect().bottom : 0;
+      let current = cats[0].en;
+      cats.forEach((c, i) => {
+        const el = document.getElementById(`cat-${i}`);
+        if (el && el.getBoundingClientRect().top - navBottom <= 12) current = c.en;
+      });
+      // At the very bottom, the last (possibly short) section is the active one.
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) {
+        current = cats[cats.length - 1].en;
+      }
+      setCat((prev) => (prev === current ? prev : current));
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [cats]);
+
+  // Keep the highlighted category button visible in the horizontally scrolling bar.
+  useEffect(() => {
+    const nav = navRef.current;
+    const btn = nav?.querySelector('[aria-pressed="true"]');
+    if (nav && btn) {
+      nav.scrollTo({ left: btn.offsetLeft - nav.clientWidth / 2 + btn.offsetWidth / 2, behavior: 'smooth' });
+    }
+  }, [activeCat]);
+
+  function jumpTo(i, en) {
+    setCat(en);
+    jumpingRef.current = Date.now() + 800;
+    document.getElementById(`cat-${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   const cartLines = Object.entries(cart)
     .filter(([id, q]) => q > 0 && byId[id])
@@ -254,23 +295,20 @@ export default function TablePage({ params }) {
           <p className="muted">The menu isn&apos;t available right now. Please ask a staff member.</p>
         ) : (
           <>
-            <nav className="cats" aria-label="Menu sections">
-              {cats.map((c) => (
-                <button key={c.en} aria-pressed={c.en === activeCat} onClick={() => setCat(c.en)}>
+            <nav className="cats" aria-label="Menu sections" ref={navRef}>
+              {cats.map((c, i) => (
+                <button key={c.en} aria-pressed={c.en === activeCat} onClick={() => jumpTo(i, c.en)}>
                   {c.en}
                 </button>
               ))}
             </nav>
-            <section>
-              {cats
-                .filter((c) => c.en === activeCat)
-                .map((c) => (
-                  <h2 key={c.en} className="h2" style={{ padding: '6px 0' }}>
-                    {c.en} {c.my && <span className="my muted small" style={{ fontWeight: 400 }}>{c.my}</span>}
-                  </h2>
-                ))}
+            {cats.map((c, ci) => (
+            <section key={c.en} id={`cat-${ci}`} className="menu-section" aria-labelledby={`cat-h-${ci}`}>
+              <h2 id={`cat-h-${ci}`} className="h2" style={{ padding: '6px 0' }}>
+                {c.en} {c.my && <span className="my muted small" style={{ fontWeight: 400 }}>{c.my}</span>}
+              </h2>
               {available
-                .filter((m) => (m.category || 'Menu') === activeCat)
+                .filter((m) => (m.category || 'Menu') === c.en)
                 .map((m) => {
                   const q = cart[m.id] || 0;
                   return (
@@ -294,6 +332,7 @@ export default function TablePage({ params }) {
                   );
                 })}
             </section>
+            ))}
           </>
         )}
       </main>

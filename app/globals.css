@@ -61,7 +61,11 @@ textarea { min-height: 64px; resize: vertical; }
 .table-pill { background: var(--ink); color: var(--bg); border-radius: 12px; padding: 8px 12px; text-align: center; font-weight: 700; line-height: 1.1; flex: none; }
 .table-pill small { display: block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; opacity: .75; }
 .table-pill b { font-family: var(--f-display); font-size: 24px; }
-.cats { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.cats { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0; scrollbar-width: none;
+  position: sticky; top: 0; z-index: 4; background: var(--bg); box-shadow: 0 1px 0 var(--line); }
+.cats::-webkit-scrollbar { display: none; }
+.menu-section { scroll-margin-top: 64px; }
+.menu-section + .menu-section { padding-top: 10px; }
 .cats button { flex: none; border: 1.5px solid var(--line); background: var(--surface); border-radius: 999px; padding: 8px 14px; font-weight: 600; font-size: 14px; }
 .cats button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .item { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px dashed var(--line); }
