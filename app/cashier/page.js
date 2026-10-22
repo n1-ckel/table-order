@@ -13,7 +13,7 @@ import StaffGate from '@/components/StaffGate';
 import Receipt from '@/components/Receipt';
 
 export default function CashierPage() {
-  return <StaffGate title="t_cashier">{(rid) => <Cashier rid={rid} />}</StaffGate>;
+  return <StaffGate title="t_cashier" screen="cashier">{(rid) => <Cashier rid={rid} />}</StaffGate>;
 }
 
 const STATUS_LABEL = { new: 'st_new', preparing: 'st_preparing', served: 'st_served' };

@@ -11,7 +11,7 @@ import { LangSwitch, ago, pick, useT } from '@/lib/i18n';
 import StaffGate from '@/components/StaffGate';
 
 export default function KitchenPage() {
-  return <StaffGate title="t_kitchen">{(rid) => <Kitchen rid={rid} />}</StaffGate>;
+  return <StaffGate title="t_kitchen" screen="kitchen">{(rid) => <Kitchen rid={rid} />}</StaffGate>;
 }
 
 // The kitchen only handles cooking: New → Preparing → Served. Served orders go to the

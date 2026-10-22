@@ -4,9 +4,12 @@ rules_version = '2';
 // - Anyone (customers, no login) can read a restaurant and its menu, place a new order,
 //   read back a single order by its id (to see its status), and list open orders
 //   (to show a table's running bill).
-// - Staff (logged in, with a staff/{uid} document pointing at the restaurant) can list
-//   all orders, change their status, and edit the menu.
-// - Only the restaurant's owner can change restaurant settings or add staff.
+// - Staff accounts (staff/{uid} pointing at the restaurant) have a role:
+//     kitchen  - kitchen screen only: see orders, start / serve / cancel them.
+//     cashier  - cashier screen only: see orders, check tables out, create receipts.
+//     admin    - everything: kitchen, cashier, sales, menu, QR codes, staff accounts.
+//     owner    - the account that created the restaurant; same as admin, plus settings.
+//   An older staff record without a role counts as admin.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -18,13 +21,30 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/restaurants/$(rid));
     }
 
+    function staffDoc() {
+      return get(/databases/$(database)/documents/staff/$(request.auth.uid));
+    }
+
     function isStaff(rid) {
-      let staffPath = /databases/$(database)/documents/staff/$(request.auth.uid);
-      return signedIn() && exists(staffPath) && get(staffPath).data.restaurantId == rid;
+      return signedIn()
+        && exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+        && staffDoc().data.restaurantId == rid;
+    }
+
+    function role() {
+      return staffDoc().data.get('role', 'admin');
     }
 
     function isOwner(rid) {
       return signedIn() && restaurant(rid).data.ownerUid == request.auth.uid;
+    }
+
+    function isAdmin(rid) {
+      return isOwner(rid) || (isStaff(rid) && !(role() in ['kitchen', 'cashier']));
+    }
+
+    function isCashier(rid) {
+      return isAdmin(rid) || (isStaff(rid) && role() == 'cashier');
     }
 
     function validNewOrder(rid) {
@@ -39,12 +59,34 @@ service cloud.firestore {
         && d.createdAt == request.time;
     }
 
+    // Staff records. Admins add, change and remove kitchen / cashier / admin accounts for
+    // their own restaurant. Nobody can edit their own record or the owner's record (so the
+    // owner can't be locked out), and nobody can hand out the "owner" role.
     match /staff/{uid} {
-      allow read: if signedIn() && request.auth.uid == uid;
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin(resource.data.restaurantId));
+      allow list: if signedIn() && isAdmin(resource.data.restaurantId);
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['restaurantId', 'role'])
-        && isOwner(request.resource.data.restaurantId);
-      allow update, delete: if false;
+        && request.resource.data.keys().hasOnly(['restaurantId', 'role', 'email'])
+        && (
+          // The owner's own record, written when the restaurant is first created.
+          (request.resource.data.role == 'owner' && uid == request.auth.uid
+            && isOwner(request.resource.data.restaurantId))
+          // Staff accounts added from the Staff tab.
+          || (request.resource.data.role in ['admin', 'kitchen', 'cashier']
+            && uid != request.auth.uid
+            && uid != restaurant(request.resource.data.restaurantId).data.ownerUid
+            && isAdmin(request.resource.data.restaurantId))
+        );
+      allow update: if signedIn()
+        && uid != request.auth.uid
+        && uid != restaurant(resource.data.restaurantId).data.ownerUid
+        && isAdmin(resource.data.restaurantId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+        && request.resource.data.role in ['admin', 'kitchen', 'cashier'];
+      allow delete: if signedIn()
+        && uid != request.auth.uid
+        && uid != restaurant(resource.data.restaurantId).data.ownerUid
+        && isAdmin(resource.data.restaurantId);
     }
 
     match /restaurants/{rid} {
@@ -62,7 +104,7 @@ service cloud.firestore {
 
       match /menu/{itemId} {
         allow read: if true;
-        allow write: if isStaff(rid);
+        allow write: if isAdmin(rid);
       }
 
       match /orders/{orderId} {
@@ -71,32 +113,37 @@ service cloud.firestore {
         // which is how a table's running bill is shown on their phone.
         allow list: if isStaff(rid) || resource.data.status in ['new', 'preparing', 'served'];
         allow create: if validNewOrder(rid);
-        // Staff move orders along; `by` must be the email of the staff member making the change.
+        // Kitchen moves orders along or cancels them; the cashier marks them paid; admins
+        // can do both. `by` must be the email of the staff member making the change.
         allow update: if isStaff(rid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'by'])
-          && request.resource.data.status in ['new', 'preparing', 'served', 'paid', 'cancelled']
-          && (!('by' in request.resource.data) || request.resource.data.by == request.auth.token.email);
-        allow delete: if isStaff(rid);
+          && (!('by' in request.resource.data) || request.resource.data.by == request.auth.token.email)
+          && (
+            (isAdmin(rid) && request.resource.data.status in ['new', 'preparing', 'served', 'paid', 'cancelled'])
+            || (role() == 'kitchen' && request.resource.data.status in ['new', 'preparing', 'served', 'cancelled'])
+            || (role() == 'cashier' && request.resource.data.status == 'paid')
+          );
+        allow delete: if isAdmin(rid);
       }
 
-      // What each dish costs to make (for profit). Staff only; customers never see it.
+      // What each dish costs to make. Admins edit it; the cashier reads it at checkout.
       match /costs/{itemId} {
-        allow read, write: if isStaff(rid);
+        allow read: if isCashier(rid);
+        allow write: if isAdmin(rid);
       }
 
       // Receipt number counters, one per year (receipts-2026). They only ever go up by one.
       match /counters/{counterId} {
-        allow read: if isStaff(rid);
-        allow create: if isStaff(rid) && request.resource.data.last == 1;
-        allow update: if isStaff(rid) && request.resource.data.last == resource.data.last + 1;
+        allow read: if isCashier(rid);
+        allow create: if isCashier(rid) && request.resource.data.last == 1;
+        allow update: if isCashier(rid) && request.resource.data.last == resource.data.last + 1;
       }
 
-      // Receipts are created at checkout and only staff can see them. They are never edited
-      // or deleted. Each takes the next number from that year's counter in the same step,
-      // and records the email of the cashier who checked out.
+      // Receipts are created at checkout by the cashier (or an admin). They are never edited
+      // or deleted. Each takes the next number from that year's counter in the same step.
       match /receipts/{receiptId} {
-        allow read: if isStaff(rid);
-        allow create: if isStaff(rid)
+        allow read: if isCashier(rid);
+        allow create: if isCashier(rid)
           && request.resource.data.cashier == request.auth.token.email
           && request.resource.data.year is int
           && request.resource.data.number is int

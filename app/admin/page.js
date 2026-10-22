@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { signOut } from 'firebase/auth';
 import {
-  addDoc, collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc, writeBatch,
+  addDoc, collection, deleteDoc, doc, onSnapshot, query, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import QRCode from 'qrcode';
 import { fb, isConfigured } from '@/lib/firebase';
@@ -14,6 +14,9 @@ import { LangSwitch, pick, useT } from '@/lib/i18n';
 import LoginForm from '@/components/LoginForm';
 import NotConfigured from '@/components/NotConfigured';
 import SalesDashboard from '@/components/SalesDashboard';
+import { NoAccess } from '@/components/StaffGate';
+import { createLogin } from '@/lib/firebase';
+import { isLimited } from '@/lib/roles';
 
 export default function AdminPage() {
   const staff = useStaff();
@@ -22,7 +25,8 @@ export default function AdminPage() {
   if (staff.loading) return <main className="wrap center"><p className="muted">{t('loading')}</p></main>;
   if (!staff.user) return <LoginForm title="t_admin" />;
   if (!staff.restaurantId) return <CreateRestaurant uid={staff.user.uid} />;
-  return <Admin rid={staff.restaurantId} isOwner={staff.role === 'owner'} />;
+  if (isLimited(staff.role)) return <NoAccess role={staff.role} />;
+  return <Admin rid={staff.restaurantId} isOwner={staff.role === 'owner'} uid={staff.user.uid} />;
 }
 
 /* ---------- First-time setup ---------- */
@@ -51,7 +55,7 @@ function CreateRestaurant({ uid }) {
         paymentNote: 'Pay at the counter, or scan our MMQR with KBZPay, Wave or AYA Pay.',
         ownerUid: uid,
       });
-      await setDoc(doc(db, 'staff', uid), { restaurantId: slug, role: 'owner' });
+      await setDoc(doc(db, 'staff', uid), { restaurantId: slug, role: 'owner', email: fb().auth.currentUser?.email || '' });
     } catch {
       setError('a_createErr');
     }
@@ -100,7 +104,7 @@ function CreateRestaurant({ uid }) {
 }
 
 /* ---------- Admin ---------- */
-function Admin({ rid, isOwner }) {
+function Admin({ rid, isOwner, uid }) {
   const [tab, setTab] = useState('menu');
   const [restaurant, setRestaurant] = useState(null);
   const [menu, setMenu] = useState([]);
@@ -142,13 +146,14 @@ function Admin({ rid, isOwner }) {
         </div>
       </header>
       <div className="tabs no-print" role="tablist">
-        {[['sales', 'a_tabSales'], ['menu', 'a_tabMenu'], ['qr', 'a_tabQr'], ['settings', 'a_tabSettings']].map(([k, l]) => (
+        {[['sales', 'a_tabSales'], ['menu', 'a_tabMenu'], ['qr', 'a_tabQr'], ['staff', 'a_tabStaff'], ['settings', 'a_tabSettings']].map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{t(l)}</button>
         ))}
       </div>
       {tab === 'sales' && <SalesDashboard rid={rid} costs={costs} menu={menu} />}
       {tab === 'menu' && <MenuEditor rid={rid} menu={menu} costs={costs} />}
       {tab === 'qr' && restaurant && <QrCodes rid={rid} restaurant={restaurant} />}
+      {tab === 'staff' && restaurant && <StaffAccounts rid={rid} restaurant={restaurant} myUid={uid} />}
       {tab === 'settings' && restaurant && <Settings rid={rid} restaurant={restaurant} isOwner={isOwner} />}
     </main>
   );
@@ -371,5 +376,137 @@ function Settings({ rid, restaurant, isOwner }) {
       {msg && <div className={`notice ${msg === 'a_saved' ? 'info' : ''}`}>{t(msg)}</div>}
       <button className="btn" disabled={!isOwner}>{t('a_saveSettings')}</button>
     </form>
+  );
+}
+
+/* ---------- Staff accounts ---------- */
+const ROLES = ['kitchen', 'cashier', 'admin'];
+
+function StaffAccounts({ rid, restaurant, myUid }) {
+  const { t } = useT();
+  const [list, setList] = useState(null);
+  const [form, setForm] = useState({ email: '', password: '', role: 'kitchen' });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null); // { ok, key, vars }
+  const [confirmRemove, setConfirmRemove] = useState(null);
+
+  useEffect(() => {
+    const q = query(collection(fb().db, 'staff'), where('restaurantId', '==', rid));
+    return onSnapshot(
+      q,
+      (s) => setList(s.docs.map((d) => ({ uid: d.id, ...d.data() }))),
+      () => setList('error')
+    );
+  }, [rid]);
+
+  const ERR = {
+    'auth/invalid-email': 'st_errEmail',
+    'auth/weak-password': 'st_errPassword',
+    'auth/network-request-failed': 's_errNet',
+    'auth/operation-not-allowed': 'st_errFailed',
+    exists: 'st_errExists',
+  };
+
+  async function add(e) {
+    e.preventDefault();
+    const email = form.email.trim().toLowerCase();
+    if (form.password.length < 6) return setMsg({ key: 'st_errPassword' });
+    setBusy(true);
+    setMsg(null);
+    try {
+      const uid = await createLogin(email, form.password);
+      if (uid === myUid || uid === restaurant.ownerUid) throw Object.assign(new Error('self'), { code: 'self' });
+      await setDoc(doc(fb().db, 'staff', uid), { restaurantId: rid, role: form.role, email });
+      setMsg({ ok: true, key: 'st_added', vars: { email } });
+      setForm({ email: '', password: '', role: form.role });
+    } catch (err) {
+      setMsg({ key: err.code === 'self' ? 'st_errSelf' : ERR[err.code] || 'st_errFailed' });
+    }
+    setBusy(false);
+  }
+
+  async function changeRole(s, role) {
+    try {
+      await updateDoc(doc(fb().db, 'staff', s.uid), { role });
+    } catch {
+      setMsg({ key: 'st_errFailed' });
+    }
+  }
+
+  async function remove(s) {
+    try {
+      await deleteDoc(doc(fb().db, 'staff', s.uid));
+    } catch {
+      setMsg({ key: 'st_errFailed' });
+    }
+    setConfirmRemove(null);
+  }
+
+  const sorted = Array.isArray(list)
+    ? [...list].sort((a, b) => (a.uid === restaurant.ownerUid ? -1 : b.uid === restaurant.ownerUid ? 1 : (a.email || '').localeCompare(b.email || '')))
+    : [];
+
+  return (
+    <div className="grid2" style={{ alignItems: 'start' }}>
+      <form className="sheet" onSubmit={add}>
+        <h2 className="h2">{t('st_add')}</h2>
+        <p className="muted small">{t('st_addDesc')}</p>
+        <label className="field" htmlFor="st-email">
+          {t('s_email')}
+          <input id="st-email" type="email" autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+        </label>
+        <label className="field" htmlFor="st-pass">
+          {t('s_password')}
+          <input id="st-pass" type="text" autoComplete="new-password" minLength={6} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+        </label>
+        <label className="field" htmlFor="st-role">
+          {t('st_role')}
+          <select id="st-role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+            {ROLES.map((r) => <option key={r} value={r}>{t(`role_${r}`)}</option>)}
+          </select>
+        </label>
+        <p className="muted small">{t(`role_${form.role}_desc`)}</p>
+        {msg && <div className={`notice ${msg.ok ? 'info' : ''}`}>{t(msg.key, msg.vars)}</div>}
+        <button className="btn" disabled={busy}>{busy ? t('st_adding') : t('st_addBtn')}</button>
+      </form>
+
+      <section className="sheet">
+        <h2 className="h2">{t('st_accounts')}</h2>
+        {list === null && <p className="muted">{t('loading')}</p>}
+        {list === 'error' && <div className="notice">{t('st_errLoad')}</div>}
+        {sorted.map((s) => {
+          const isOwnerRow = s.uid === restaurant.ownerUid;
+          const isMe = s.uid === myUid;
+          return (
+            <div key={s.uid} className="menu-row">
+              <div style={{ minWidth: 0 }}>
+                <div style={{ overflowWrap: 'anywhere' }}>
+                  <b>{s.email || (isMe ? t('st_you') : s.uid.slice(0, 8))}</b>
+                  {isMe && s.email && <span className="muted small"> · {t('st_you')}</span>}
+                </div>
+                <div className="muted small">{isOwnerRow ? t('role_owner') : t(`role_${ROLES.includes(s.role) ? s.role : 'admin'}`)}</div>
+              </div>
+              {!isOwnerRow && !isMe && (
+                <div className="row">
+                  <select
+                    className="search"
+                    aria-label={t('st_role')}
+                    value={ROLES.includes(s.role) ? s.role : 'admin'}
+                    onChange={(e) => changeRole(s, e.target.value)}
+                  >
+                    {ROLES.map((r) => <option key={r} value={r}>{t(`role_${r}`)}</option>)}
+                  </select>
+                  {confirmRemove === s.uid ? (
+                    <button className="btn danger sm" onClick={() => remove(s)}>{t('st_confirmRemove')}</button>
+                  ) : (
+                    <button className="btn danger sm" onClick={() => setConfirmRemove(s.uid)}>{t('st_remove')}</button>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </section>
+    </div>
   );
 }
