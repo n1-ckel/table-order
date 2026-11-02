@@ -510,7 +510,7 @@ function StaffAccounts({ rid, restaurant, myUid }) {
   async function add(e) {
     e.preventDefault();
     const email = form.email.trim().toLowerCase();
-    if (form.password.length < 6) return setMsg({ key: 'st_errPassword' });
+    if (form.password.length < 8) return setMsg({ key: 'st_errPassword' });
     setBusy(true);
     setMsg(null);
     try {
@@ -651,7 +651,7 @@ function StaffAccounts({ rid, restaurant, myUid }) {
         </label>
         <label className="field" htmlFor="st-pass">
           {t('s_password')}
-          <input id="st-pass" type="text" autoComplete="new-password" minLength={6} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+          <input id="st-pass" type="text" autoComplete="new-password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
         </label>
         <label className="field" htmlFor="st-role">
           {t('st_role')}

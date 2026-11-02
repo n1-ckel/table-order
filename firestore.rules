@@ -64,7 +64,7 @@ service cloud.firestore {
         && d.status == 'new'
         && d.table is int && d.table >= 1 && d.table <= restaurant(rid).data.tables
         && d.items is list && d.items.size() > 0 && d.items.size() <= 50
-        && d.total is number && d.total >= 0
+        && d.total is number && d.total >= 0 && d.total <= 100000000
         && d.note is string && d.note.size() <= 200
         && d.createdAt == request.time;
     }
@@ -139,6 +139,7 @@ service cloud.firestore {
         allow update: if isStaff(rid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'by'])
           && (!('by' in request.resource.data) || request.resource.data.by == request.auth.token.email)
+          && resource.data.status in ['new', 'preparing', 'served']   // paid and cancelled orders are final
           && (
             (can(rid, 'kitchen') && request.resource.data.status in ['new', 'preparing', 'served'])
             || (can(rid, 'cancel') && request.resource.data.status == 'cancelled')

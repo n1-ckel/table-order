@@ -8,7 +8,7 @@ import {
 import { fb } from '@/lib/staffFirebase';
 import { ks, toMillis } from '@/lib/format';
 import { LangSwitch, ago, pick, useT } from '@/lib/i18n';
-import { OPEN_STATUSES, billLines, billTotal } from '@/lib/bill';
+import { OPEN_STATUSES, billCorrected, billLines, billTotal } from '@/lib/bill';
 import StaffGate from '@/components/StaffGate';
 import SoldOutPanel from '@/components/SoldOutPanel';
 import { can } from '@/lib/roles';
@@ -33,6 +33,7 @@ function Cashier({ rid, staff }) {
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState(null);
   const [costs, setCosts] = useState({});
+  const [prices, setPrices] = useState(null); // current menu prices: the bill is priced from these
   const [, tick] = useState(0);
   const { lang, t } = useT();
 
@@ -62,10 +63,17 @@ function Cashier({ rid, staff }) {
       (s) => setCosts(Object.fromEntries(s.docs.filter((d) => typeof d.data().cost === 'number').map((d) => [d.id, d.data().cost]))),
       () => {}
     );
+    // Prices come from the menu, not from the customer's phone, so an edited order can't lower a bill.
+    const u4 = onSnapshot(
+      collection(db, 'restaurants', rid, 'menu'),
+      (s) => setPrices(Object.fromEntries(s.docs.map((d) => [d.id, d.data().price]))),
+      () => {}
+    );
     return () => {
       u1();
       u2();
       u3();
+      u4();
     };
   }, [rid]);
 
@@ -81,10 +89,10 @@ function Cashier({ rid, staff }) {
 
   async function checkout(n) {
     const list = bills[n] || [];
-    if (!list.length) return;
+    if (!list.length || !prices) return;
     setBusy(true);
     setError('');
-    const lines = billLines(list);
+    const lines = billLines(list, prices);
     const { db, auth } = fb();
     const email = auth.currentUser?.email || '';
     const year = new Date().getFullYear();
@@ -131,7 +139,8 @@ function Cashier({ rid, staff }) {
   }
 
   const bill = selected !== null ? bills[selected] || [] : [];
-  const lines = billLines(bill);
+  const lines = billLines(bill, prices);
+  const corrected = billCorrected(bill, prices);
   const unserved = bill.filter((o) => o.status !== 'served').length;
 
   return (
@@ -164,7 +173,7 @@ function Cashier({ rid, staff }) {
           <div className="table-grid">
             {Array.from({ length: tableCount }, (_, i) => i + 1).map((n) => {
               const list = bills[n];
-              const amt = list ? billTotal(billLines(list)) : 0;
+              const amt = list ? billTotal(billLines(list, prices)) : 0;
               const waiting = list ? list.filter((o) => o.status !== 'served').length : 0;
               return (
                 <button
@@ -223,6 +232,7 @@ function Cashier({ rid, staff }) {
                     <span className="num">{ks(l.qty * l.price)}</span>
                   </div>
                 ))}
+                {corrected && <div className="notice info">{t('x_priceFixed')}</div>}
                 <div className="total">
                   <span>{t('total')}</span>
                   <span className="num">{ks(billTotal(lines))}</span>

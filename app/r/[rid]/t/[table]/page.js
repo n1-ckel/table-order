@@ -144,6 +144,7 @@ export default function TablePage({ params }) {
     () => Object.fromEntries(items.filter((m) => m.available !== false).map((m) => [m.id, m])),
     [items]
   );
+  const menuPrices = useMemo(() => Object.fromEntries(items.map((m) => [m.id, m.price])), [items]);
   const cats = useMemo(() => {
     const list = [];
     for (const m of items) {
@@ -226,7 +227,7 @@ export default function TablePage({ params }) {
 
   // Orders at this table that are open (sent, preparing, or served and not checked out), newest first.
   const activeOrders = [...tableOrders].sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
-  const bill = billLines([...activeOrders].reverse());
+  const bill = billLines([...activeOrders].reverse(), menuPrices);
 
   // "Your order" is its own screen: the order being put together (review + send) and the
   // status of orders already sent. It gets a #order history entry, so the phone's Back
