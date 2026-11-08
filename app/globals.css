@@ -62,6 +62,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
 input, textarea, select { width: 100%; border: 1.5px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); padding: 10px 12px; font: inherit; font-weight: 400; }
 textarea { min-height: 64px; resize: vertical; }
+.pw { position: relative; }
+.pw input { padding-right: 48px; }
+.pw-eye { position: absolute; top: 0; right: 0; height: 100%; width: 44px; display: grid; place-items: center;
+  background: none; border: 0; padding: 0; color: var(--ink); opacity: .65; cursor: pointer; border-radius: 0 10px 10px 0; }
+.pw-eye:hover { opacity: 1; }
+.pw-eye svg { width: 20px; height: 20px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }
 
